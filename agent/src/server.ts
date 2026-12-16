@@ -1,4 +1,4 @@
-// Keel's web server: the dashboard (web/dist) plus a small JSON API, so a
+// Melo's web server: the dashboard (web/dist) plus a small JSON API, so a
 // treasury team never needs a terminal.
 //
 //   node src/server.ts            http://localhost:8787   (PORT to change)
@@ -6,9 +6,10 @@
 // Everything the API returns is read live from Stellar testnet or produced by
 // the real risk engine, model and prover. API keys stay in this process (.env).
 // Transactions are signed either by the operator key (a Stellar CLI identity,
-// KEEL_OPERATOR, default keel-agent) or by the user's wallet in the browser:
+// MELO_OPERATOR, default keel-agent) or by the user's wallet in the browser:
 // the server only builds them.
-import { Contract, TransactionBuilder, nativeToScVal, rpc, xdr } from "@stellar/stellar-sdk";
+import { Address, Contract, TransactionBuilder, nativeToScVal, rpc, xdr } from "@stellar/stellar-sdk";
+import { execFileSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
@@ -37,7 +38,7 @@ import { ORACLE_SCALE, runTreasurer, type Approved } from "./treasurer.ts";
 
 loadDotEnv(); // API keys from agent/.env or the repo's .env (both git-ignored)
 const PORT = Number(process.env.PORT ?? 8787);
-const OPERATOR = process.env.KEEL_OPERATOR ?? "keel-agent";
+const OPERATOR = (process.env.MELO_OPERATOR ?? process.env.KEEL_OPERATOR) ?? "keel-agent";
 const WEB = fileURLToPath(new URL("web/dist/", ROOT));
 const DATA = fileURLToPath(new URL("agent/data/", ROOT));
 const LOG = join(DATA, "decisions.jsonl");
@@ -280,6 +281,60 @@ async function submitSigned(signedXdr: string): Promise<string> {
   return sent.hash;
 }
 
+
+// ---------------------------------------------------------------- local keys
+// When the app runs on your own machine, it can sign with your Stellar CLI
+// identities (the keys that deployed the vault). Secrets never leave this
+// process: the browser sends a transaction, the server signs it. Refused unless
+// the request comes from this machine, to a localhost address, from a page
+// served by this app; and only vault calls from that key's own account are
+// signed. MELO_LOCAL_KEYS=0 turns it off.
+const LOCAL_KEYS = (process.env.MELO_LOCAL_KEYS ?? process.env.KEEL_LOCAL_KEYS) !== "0";
+
+function assertLocal(req: IncomingMessage) {
+  if (!LOCAL_KEYS) throw new HttpError(403, "Local keys are turned off on this server.");
+  const ip = req.socket.remoteAddress ?? "";
+  const loopback = ip === "127.0.0.1" || ip === "::1" || ip === "::ffff:127.0.0.1";
+  const host = (req.headers.host ?? "").replace(/:\d+$/, "");
+  const localHost = ["localhost", "127.0.0.1", "[::1]"].includes(host);
+  const origin = req.headers.origin;
+  const sameMachine = !origin || /^http:\/\/(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/.test(origin);
+  if (!loopback || !localHost || !sameMachine) {
+    throw new HttpError(403, "Local keys only work when the app is opened on the machine running the server.");
+  }
+}
+
+function localIdentities(): { name: string; address: string }[] {
+  const names = execFileSync("stellar", ["keys", "ls"], { encoding: "utf8" }).split("\n").map((x) => x.trim()).filter(Boolean);
+  return names.flatMap((name) => {
+    try {
+      const address = execFileSync("stellar", ["keys", "address", name], { encoding: "utf8" }).trim();
+      return /^G[A-Z2-7]{55}$/.test(address) ? [{ name, address }] : [];
+    } catch {
+      return [];
+    }
+  });
+}
+
+function signLocal(name: string, unsigned: string): string {
+  if (!localIdentities().some((k) => k.name === name)) throw new HttpError(404, `No local key named ${name}`);
+  const kp = signer(name);
+  const tx = TransactionBuilder.fromXDR(unsigned, passphrase);
+  if ("innerTransaction" in tx) throw new HttpError(400, "Fee-bump transactions are not signed here.");
+  // Only sign what this app builds: calls to the vault, from the key's own account.
+  const onlyVault = tx.operations.every(
+    (op) =>
+      op.type === "invokeHostFunction" &&
+      op.func.type === "hostFunctionTypeInvokeContract" &&
+      Address.fromScAddress(op.func.invokeContract.contractAddress).toString() === deployment.vault,
+  );
+  if (tx.source !== kp.publicKey() || !onlyVault || tx.operations.length === 0) {
+    throw new HttpError(400, "Local keys only sign this vault's calls from their own account.");
+  }
+  tx.sign(kp);
+  return tx.toXDR();
+}
+
 /** Build and simulate a vault call for `source` to sign (wallet) or sign it (operator). */
 async function buildCall(source: string, method: string, args: xdr.ScVal[]) {
   const account = await rpcServer.getAccount(source);
@@ -371,7 +426,7 @@ const MIME: Record<string, string> = {
 function serveStatic(res: ServerResponse, path: string) {
   if (!existsSync(WEB)) {
     res.writeHead(200, { "content-type": "text/plain" });
-    res.end("Keel API is running. Build the dashboard with: cd web && pnpm build");
+    res.end("Melo API is running. Build the dashboard with: cd web && pnpm build");
     return;
   }
   const file = normalize(join(WEB, path === "/" ? "index.html" : path));
@@ -495,6 +550,18 @@ async function route(req: IncomingMessage, res: ServerResponse) {
     return send(res, 200, { hash });
   }
 
+  // Local keys (only from this machine; see assertLocal).
+  if (m === "GET" && p === "/api/local/keys") {
+    if (!LOCAL_KEYS) return send(res, 200, []);
+    assertLocal(req);
+    return send(res, 200, localIdentities());
+  }
+  if (m === "POST" && p === "/api/local/sign") {
+    assertLocal(req);
+    const b = await body(req);
+    return send(res, 200, { signedXdr: signLocal(String(b.name), String(b.xdr)) });
+  }
+
   if (p.startsWith("/api/")) return send(res, 404, { error: "Not found" });
   if (m === "GET") return serveStatic(res, p);
   return send(res, 405, { error: "Method not allowed" });
@@ -508,7 +575,7 @@ createServer((req, res) => {
     send(res, status, { error: e instanceof HttpError ? e.message : explain((e as Error).message) });
   });
 }).listen(PORT, () => {
-  console.log(`Keel on http://localhost:${PORT} (prover: ${proverBackend}, operator: ${OPERATOR})`);
+  console.log(`Melo on http://localhost:${PORT} (prover: ${proverBackend}, operator: ${OPERATOR})`);
 });
 
 export type { rpc };

@@ -1,12 +1,12 @@
-# Keel: an AI treasurer that has to prove it's being careful
+# Melo: an AI treasurer that has to prove it's being careful
 
-Keel is a treasury vault on Stellar that an AI agent can manage without being
+Melo is a treasury vault on Stellar that an AI agent can manage without being
 able to misuse it. The agent proposes where idle money should go. A RISC Zero
 program computes the portfolio's value-at-risk over the vault's whole on-chain
 price history, and produces a proof only if the move stays inside the limit a
 human set. The vault moves funds only when that proof verifies on-chain.
 
-Keel's safety doesn't depend on the model behaving. The planner can be Gemini,
+Melo's safety doesn't depend on the model behaving. The planner can be Gemini,
 Claude, OpenAI or any model on OpenRouter; a fooled or hijacked agent can
 propose anything, but it cannot produce a proof for a move that breaks the
 policy, so nothing moves.
@@ -18,9 +18,9 @@ Built for Stellar Hacks: Full Orbit, on what shipped on Stellar in 2026: BN254
 host functions for on-chain Groth16 verification, the RISC Zero verifier,
 Reflector price oracles, and agent tooling.
 
-## Using Keel
+## Using Melo
 
-Treasury teams use Keel from a web app; nobody needs a terminal.
+Treasury teams use Melo from a web app; nobody needs a terminal.
 
 1. **Watch the vault.** The dashboard shows the vault's value, where the money
    is, the current risk against the limit, the verified price history and
@@ -33,10 +33,19 @@ Treasury teams use Keel from a web app; nobody needs a terminal.
    Zero (on a GitHub x86 runner by default, about 7 to 10 minutes). The page
    shows progress and links to the run.
 4. **Submit it.** One click sends the move to the vault, paid by the operator
-   key, or signed with your own Freighter wallet. Any account can submit; the
+   key, or signed from your own account. Any account can submit; the
    proof is the authorisation.
-5. **Govern.** The admin connects their Freighter wallet to pause the vault or
+5. **Govern.** The admin connects their wallet to pause the vault or
    change the risk limit. The AI has no way to do either.
+
+**Connecting a wallet.** Two ways: Freighter, the browser wallet, works
+anywhere. When the app runs on your own machine, "Connect wallet" also lists
+your Stellar CLI keys (for example `keel-admin`, the key that deployed the
+vault), so you can act as admin without a browser extension. The server signs
+with the key and the page never sees it. It only does this for requests from
+the same machine (loopback address, localhost host, localhost page) and only
+for calls to this vault from that key's own account. `MELO_LOCAL_KEYS=0` turns
+it off; on a shared server, turn it off.
 
 ## How it works
 
@@ -63,7 +72,7 @@ a sort, far too heavy for a Soroban transaction. Details and byte layouts:
 
 | | Contract |
 |---|---|
-| Keel vault | `CAAZPE7ILLGIMNQONDTT2KMQV5FDPQCPBH43XAW67RYIIGC4KSNVELTH` |
+| Melo vault | `CAAZPE7ILLGIMNQONDTT2KMQV5FDPQCPBH43XAW67RYIIGC4KSNVELTH` |
 | RISC Zero 3.2 Groth16 verifier (selector `2f34b762`) | `CBZOGM7KYSSPZFLM3BX2OQMERQOJIVWLNWJK6V2ZBEJ6KY5R6BXQAZYX` |
 | Target 0: USDC lending (hold adapter) | `CA2TMNASDLJKPXAEVHR4ERHH5RDZZLHDUZJVXX3E7TB6VCE3PWZT3LQA` |
 | Target 1: XLM strategy (hold adapter) | `CCKACSHXCZK42OJDRKQQKITCVG4SUEKBUZG62PYPRLLPBI5VY5HGXRYY` |
@@ -94,6 +103,11 @@ on a GitHub x86 runner, and verified by the vault on-chain.
   through the web app end to end, including a server restart mid-proof that
   resumed the GitHub run. Replaying it fails
   (cooldown, then the nonce has moved on).
+- Admin action from the web app with a local CLI key: `keel-admin`, chosen
+  under "Connect wallet", set the risk limit (to its current 3 bps) and the
+  vault accepted it ([`ad4a0995…ea1be24`](https://stellar.expert/explorer/testnet/tx/ad4a09956d7874437b56baa1f1b13ebcabcdba663b43678704e9cde54ea1be24)).
+  The server refused to sign a payment with the same key, and refused requests
+  from another origin.
 - A forged seal is rejected by the verifier, and a move over the risk limit is
   rejected by the vault before verification (`Error(Contract, #10)`); nothing
   moved in either case.
@@ -114,14 +128,15 @@ on a GitHub x86 runner, and verified by the vault on-chain.
 | Verifier for RISC Zero 3.2 | Rebuilt from Nethermind's repo on soroban-sdk 30 with exported 3.2 parameters; selector matches |
 | AI agent | Gemini, Claude, OpenAI, OpenRouter planners. Run live with Gemini; the others are type-checked |
 | Proven `execute` on testnet | Done, see "Proven moves" |
-| Web app + API server | Done: dashboard, treasurer console, proof generation and submission, governance with Freighter |
+| Web app + API server | Done: dashboard, treasurer console, proof generation and submission, governance signed with Freighter or a local CLI key |
 | Real Blend / CCTP adapters, recalling funds, a price-snapshot keeper | Not started |
 
 Limits to know: VaR is one-period historical simulation, a real risk measure
 but not a full risk model. Positions are valued at cost. RPC keeps events for a
 limited window, so a long-lived vault needs an indexer to rebuild history. The
 Freighter signing path is built but was not exercised in testing (the test
-browser has no wallet extension); operator submission was.
+browser has no wallet extension); operator submission and local-key admin
+actions were.
 
 ## How to run
 
@@ -150,6 +165,11 @@ cargo test                                   # contracts: 16 tests
 ```bash
 cd agent && node src/agent.ts --provider gemini   # or claude, openai, openrouter
 ```
+
+Internal names keep the project's working name: the Rust crates and the
+`keel-prove` CLI, the Stellar CLI identities `keel-admin` and `keel-agent`, and
+the repository. Renaming the guest would change its image ID, which the
+deployed vault pins.
 
 ## Layout
 

@@ -1,7 +1,7 @@
-// Model providers for Keel's treasurer. Each planner keeps its own
+// Model providers for Melo's treasurer. Each planner keeps its own
 // conversation, so a rejection from the risk engine becomes the next turn.
 //
-// Which model proposes doesn't change Keel's safety: nothing moves unless the
+// Which model proposes doesn't change Melo's safety: nothing moves unless the
 // risk engine can prove the move keeps VaR inside the policy.
 import Anthropic from "@anthropic-ai/sdk";
 import { betaZodOutputFormat } from "@anthropic-ai/sdk/helpers/beta/zod";

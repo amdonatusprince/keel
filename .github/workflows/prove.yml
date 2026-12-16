@@ -1,10 +1,10 @@
-# Generate a Groth16 proof for a Keel move on an x86_64 runner.
+# Generate a Groth16 proof for a Melo move on an x86_64 runner.
 #
-# RISC Zero's Groth16 step needs x86_64, so this is how Keel proves from an
+# RISC Zero's Groth16 step needs x86_64, so this is how Melo proves from an
 # Apple Silicon laptop, and a template for a production prover. The prover is
 # not trusted: the vault verifies every proof against its own on-chain state.
 #
-# Started by the Keel server (agent/src/prover.ts) with the input inline, or by
+# Started by the Melo server (agent/src/prover.ts) with the input inline, or by
 # hand with a path. Download the result with:  gh run download <run-id> -n keel-proof
 name: prove
 run-name: prove ${{ inputs.job_id || github.ref_name }}
@@ -16,10 +16,10 @@ on:
         description: Path of a prover input JSON in the repo
         default: prover/fixtures/live-xlm-10pct.json
       input_json:
-        description: Prover input JSON itself (overrides input; sent by the Keel server)
+        description: Prover input JSON itself (overrides input; sent by the Melo server)
         default: ""
       job_id:
-        description: Id the Keel server uses to find this run
+        description: Id the Melo server uses to find this run
         default: ""
 
 permissions:

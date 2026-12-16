@@ -3,8 +3,8 @@
 // `check` and `risk` run the risk engine natively (milliseconds). Proving for
 // on-chain use needs a Groth16 proof, which RISC Zero only produces on x86_64:
 //
-//   KEEL_PROVER=local   run keel-prove here (x86_64 Linux, or Docker with ~16 GB)
-//   KEEL_PROVER=github  dispatch .github/workflows/prove.yml on a GitHub x86
+//   MELO_PROVER=local   run keel-prove here (x86_64 Linux, or Docker with ~16 GB)
+//   MELO_PROVER=github  dispatch .github/workflows/prove.yml on a GitHub x86
 //                       runner and download the proof (needs `gh` logged in)
 //
 // Default: local on x86_64 Linux, github elsewhere. The prover is not trusted:
@@ -44,7 +44,7 @@ export const risk = (input: unknown) => engine("risk", input);
 
 export type ProverBackend = "local" | "github";
 export const proverBackend: ProverBackend =
-  (process.env.KEEL_PROVER as ProverBackend) ??
+  ((process.env.MELO_PROVER ?? process.env.KEEL_PROVER) as ProverBackend) ??
   (process.platform === "linux" && process.arch === "x64" ? "local" : "github");
 
 export type ProveProgress = (stage: string, detail?: Record<string, unknown>) => void;
@@ -69,7 +69,7 @@ async function proveLocal(input: unknown, progress: ProveProgress): Promise<Proo
 }
 
 const repo = () =>
-  process.env.KEEL_GITHUB_REPO ??
+  (process.env.MELO_GITHUB_REPO ?? process.env.KEEL_GITHUB_REPO) ??
   execFileSync("gh", ["repo", "view", "--json", "nameWithOwner", "-q", ".nameWithOwner"], {
     cwd: fileURLToPath(ROOT),
     encoding: "utf8",
@@ -85,7 +85,7 @@ async function proveGithub(input: unknown, progress: ProveProgress): Promise<Pro
 /** Start the prove workflow with `input`; returns the run id once GitHub lists it. */
 export async function dispatchGithub(input: unknown, progress: ProveProgress = () => {}): Promise<string> {
   const r = repo();
-  const ref = process.env.KEEL_GITHUB_REF ?? "main";
+  const ref = (process.env.MELO_GITHUB_REF ?? process.env.KEEL_GITHUB_REF) ?? "main";
   const job = `keel-${Date.now().toString(36)}`;
   // Compact JSON: workflow inputs are limited to 64 KB.
   const inputJson = toJson(input, 0);

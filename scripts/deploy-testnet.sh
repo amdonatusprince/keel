@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
-# Deploy Keel to Stellar testnet and write deployments/testnet.json.
+# Deploy Melo to Stellar testnet and write deployments/testnet.json.
 #
 #   scripts/deploy-testnet.sh
 #
 # Deploys: a test dollar token (KUSD, issued by the admin key), the RISC Zero
-# 3.2 Groth16 verifier, the Keel vault, and two hold adapters as allocation
+# 3.2 Groth16 verifier, the Melo vault, and two hold adapters as allocation
 # targets. Then funds the vault and seeds its price history from Reflector.
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"

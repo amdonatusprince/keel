@@ -1,4 +1,4 @@
-// Keel's AI treasurer, from the command line. The web app (server.ts) runs the
+// Melo's AI treasurer, from the command line. The web app (server.ts) runs the
 // same code: see treasurer.ts.
 //
 //   node src/agent.ts                      propose and pre-check a move (no proof, no tx)
@@ -13,7 +13,7 @@
 //
 // Keys come from the environment or a git-ignored .env: Claude uses
 // `ant auth login` or ANTHROPIC_API_KEY; GEMINI_API_KEY, OPENAI_API_KEY,
-// OPENROUTER_API_KEY. Proving: see prover.ts (KEEL_PROVER=local|github).
+// OPENROUTER_API_KEY. Proving: see prover.ts (MELO_PROVER=local|github).
 import { parseArgs } from "node:util";
 import { executeProof } from "./execute.ts";
 import { proveGroth16, proverBackend } from "./prover.ts";

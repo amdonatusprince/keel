@@ -19,7 +19,7 @@ export function Overview({ s }: { s: VaultState | null }) {
             An AI runs your treasury. A <span className="seal">proof</span> keeps it honest.
           </h1>
           <p className="mt-6 max-w-[34rem] text-lg leading-relaxed text-ink-2">
-            Keel’s agent proposes where idle funds should go. Before a token moves, the vault on Stellar checks a
+            Melo’s agent proposes where idle funds should go. Before a token moves, the vault on Stellar checks a
             zero-knowledge proof that the move keeps risk inside the limit your team set. If the AI is fooled, there
             is no proof, and nothing moves.
           </p>

@@ -1,4 +1,4 @@
-// Types and calls for Keel's server API (agent/src/server.ts).
+// Types and calls for Melo's server API (agent/src/server.ts).
 
 export type Target = {
   index: number;

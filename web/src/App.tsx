@@ -11,7 +11,7 @@ import { useWallet } from "./lib/wallet";
 function NotFound() {
   return (
     <main className="mx-auto flex min-h-dvh max-w-xl flex-col justify-center px-4">
-      <a href="/" className="text-navy" aria-label="Keel home">
+      <a href="/" className="text-navy" aria-label="Melo home">
         <Mark className="size-12" />
       </a>
       <h1 className="mt-8 text-4xl font-semibold tracking-[-0.03em] text-ink">This page ran aground</h1>
@@ -90,7 +90,7 @@ function Dashboard() {
         <div role="alert" className="border-b border-bad/30 bg-bad-soft">
           <div className="mx-auto flex max-w-7xl flex-wrap items-center gap-3 px-4 py-3 text-sm text-bad md:px-6 lg:px-8">
             <span>
-              Couldn’t reach the Keel server: {error}. {state ? "Showing the last data received." : ""}
+              Couldn’t reach the Melo server: {error}. {state ? "Showing the last data received." : ""}
             </span>
             <Button variant="secondary" onClick={refresh}>
               Retry

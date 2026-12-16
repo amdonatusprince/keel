@@ -14,7 +14,7 @@ function Sparkline({ points, tone }: { points: number[]; tone: "navy" | "brass" 
   const span = max - min || 1;
   const xy = points.map((p, i) => [(i / (points.length - 1)) * w, h - 4 - ((p - min) / span) * (h - 8)]);
   const d = xy.map(([x, y], i) => `${i ? "L" : "M"}${x.toFixed(1)},${y.toFixed(1)}`).join(" ");
-  const color = tone === "navy" ? "var(--navy)" : "var(--brass)";
+  const color = tone === "navy" ? "var(--navy)" : "var(--accent)";
   return (
     <svg viewBox={`0 0 ${w} ${h}`} className="h-14 w-full" preserveAspectRatio="none" aria-hidden="true">
       <path d={`${d} L${w},${h} L0,${h} Z`} fill={color} opacity="0.08" />
@@ -183,7 +183,7 @@ export function Activity({ s, decisions }: { s: VaultState | null; decisions: De
 
 /* -------------------------------------------------------------- governance */
 
-type Wallet = { address: string | null; sign: (xdr: string, np: string) => Promise<string> };
+type Wallet = Pick<import("../lib/wallet").Wallet, "address" | "sign" | "kind" | "localName">;
 
 export function Governance({ s, wallet, isAdmin, onChanged, adminCall }: { s: VaultState | null; wallet: Wallet; isAdmin: boolean; onChanged: () => void; adminCall: (kind: string, extra?: Record<string, unknown>) => Promise<string> }) {
   const [limit, setLimit] = useState("");
@@ -254,7 +254,9 @@ export function Governance({ s, wallet, isAdmin, onChanged, adminCall }: { s: Va
             {!wallet.address
               ? "Connect the admin’s wallet to change the policy or pause the vault."
               : isAdmin
-                ? "You’re connected as the vault admin. Each action opens your wallet to sign."
+                ? wallet.kind === "local"
+                  ? `You’re the vault admin, signing with ${wallet.localName} on this machine. Each action is signed and sent at once.`
+                  : "You’re connected as the vault admin. Each action opens your wallet to sign."
                 : "The connected wallet isn’t this vault’s admin, so these actions are locked."}
           </p>
           {s && (
@@ -375,7 +377,7 @@ export function Footer({ s }: { s: VaultState | null }) {
     <footer className="mt-24 border-t border-line bg-surface">
       <div className="mx-auto grid max-w-7xl gap-10 px-4 py-12 md:px-6 lg:grid-cols-[1fr_2fr] lg:px-8">
         <div>
-          <p className="text-xl font-semibold text-ink">Keel</p>
+          <p className="text-xl font-semibold text-ink">Melo</p>
           <p className="mt-2 max-w-xs text-[15px] leading-relaxed text-muted">
             A proof-gated AI treasury on Stellar. Testnet deployment, open source.
           </p>

@@ -1,4 +1,4 @@
-// One run of Keel's AI treasurer: read the vault, ask a model for a move,
+// One run of Melo's AI treasurer: read the vault, ask a model for a move,
 // check it with the risk engine, feed rejections back. Shared by the CLI
 // (agent.ts) and the web server (server.ts), which streams the events.
 //
@@ -14,7 +14,7 @@ export const DECIMALS = 10n ** 7n; // KUSD
 export const ORACLE_SCALE = 1e14; // Reflector testnet feed: 14 decimals
 const MAX_ATTEMPTS = 3;
 
-export const SYSTEM = `You are the treasurer agent of a Stellar treasury vault called Keel.
+export const SYSTEM = `You are the treasurer agent of a Stellar treasury vault called Melo.
 Each turn you propose at most one allocation of idle funds to one of the vault's targets.
 Your goal: put idle funds to work while keeping risk inside the human's policy.
 

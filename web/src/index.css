@@ -3,7 +3,7 @@
 @custom-variant dark (&:where(.dark, .dark *));
 
 /*
- * Keel tokens, named by job. Cool neutrals; navy is the logo's hull and the
+ * Melo tokens, named by job. Cool neutrals; navy is the logo's hull and the
  * ink; brass is the logo's keel fin and appears only where the "proof" idea
  * does (the seal mark, the risk limit). Contrast ratios, computed:
  *   light  text 16.8  text-2 10.0  muted 6.1 (on surface) / 5.6 (on bg)

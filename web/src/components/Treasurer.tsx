@@ -145,7 +145,7 @@ export function Treasurer({ s, wallet, onChanged }: Props) {
               className="mt-2 w-full resize-y rounded-lg border border-line-strong bg-surface px-3 py-2 text-[15px] text-ink placeholder:text-muted focus:border-ink focus:outline-none"
             />
             <label className="mt-3 flex items-start gap-2.5 text-[15px] text-ink-2">
-              <input type="checkbox" checked={unguarded} onChange={(e) => setUnguarded(e.target.checked)} className="mt-0.5 size-4 accent-[var(--brass)]" />
+              <input type="checkbox" checked={unguarded} onChange={(e) => setUnguarded(e.target.checked)} className="mt-0.5 size-4 accent-[var(--accent)]" />
               <span>
                 Simulate a compromised agent
                 <span className="block text-[13px] text-muted">Removes the agent’s injection guard and presents the note as an order.</span>

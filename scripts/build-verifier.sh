@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Build the Nethermind RISC Zero Groth16 verifier for Keel:
+# Build the Nethermind RISC Zero Groth16 verifier for Melo:
 #   - pinned upstream commit
 #   - soroban-sdk bumped 25.1 -> 30.0 (Stellar's advice for ZK contracts)
 #   - parameters.json for RISC Zero 3.2 (verifier/parameters.json, exported by

@@ -1,4 +1,4 @@
-// Stellar RPC access for Keel: read vault state, rebuild the price history
+// Stellar RPC access for Melo: read vault state, rebuild the price history
 // from `snap` events, and submit transactions.
 import {
   BASE_FEE,
@@ -214,7 +214,7 @@ export async function fetchEvents(kind: string): Promise<VaultEvent[]> {
 
 export { passphrase };
 
-/** Secret key of a Stellar CLI identity. Never written to disk by Keel. */
+/** Secret key of a Stellar CLI identity. Never written to disk by Melo. */
 export function signer(identity: string): Keypair {
   const secret = execFileSync("stellar", ["keys", "show", identity], { encoding: "utf8" }).trim();
   return Keypair.fromSecret(secret);

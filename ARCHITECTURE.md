@@ -1,6 +1,6 @@
-# Keel: architecture
+# Melo: architecture
 
-Keel is a Stellar treasury vault that an AI agent can manage but cannot misuse.
+Melo is a Stellar treasury vault that an AI agent can manage but cannot misuse.
 The agent proposes a move; a RISC Zero program checks that the move keeps the
 portfolio inside the risk policy a human set; the vault contract only moves
 funds when that proof verifies on-chain.
@@ -13,10 +13,10 @@ on-chain: a **historical-simulation Value-at-Risk** over the full oracle price
 history for every asset the treasury is exposed to. That is thousands of price
 points and a sort, which no Soroban transaction could afford.
 
-## The trust problem with off-chain data, and how Keel removes it
+## The trust problem with off-chain data, and how Melo removes it
 
 A proof is only as good as its inputs. If the agent could feed the zkVM made-up
-prices, it could "prove" anything. Keel closes this gap with an on-chain
+prices, it could "prove" anything. Melo closes this gap with an on-chain
 **price hash chain**:
 
 1. Anyone can call `snapshot()` on the vault (once per interval). It reads the

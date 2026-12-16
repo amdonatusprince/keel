@@ -1,4 +1,4 @@
-# Brand: Keel
+# Brand: Melo
 
 _Status: active. Source of truth for colour, type and voice in `web/`._
 
@@ -12,8 +12,10 @@ is the brand, and used only where the "proof" idea is.
 
 ## Logo
 
-`web/public/keel-logo.png` and `keel-icon.png` are the originals. The site uses
-vector redraws in `web/src/components/Logo.tsx` so the navy follows the theme.
+The mark (hull, mast and brass keel fin) is kept from the original logo;
+`web/public/melo-icon.png` is its raster. The MELO letters are drawn with the
+same straight cuts and stroke weight as the mark. Vectors live in
+`web/src/components/Logo.tsx` (theme-aware) and `assets/logo.svg` (fixed colours).
 The brass keel fin never changes colour.
 
 ## Colour tokens (named by job, `web/src/index.css`)
@@ -28,7 +30,7 @@ The brass keel fin never changes colour.
 | `--muted` | `#56637A` | `#93A1B6` | Captions, metadata |
 | `--line` | `#DCE2EA` | `#1E2D44` | Table rules, tracks |
 | `--line-strong` | `#8996A8` | `#5A6E8C` | Input borders |
-| `--accent` (brass) | `#94671A` | `#D4A24C` | Keel fin, the seal mark, the risk limit |
+| `--accent` (brass) | `#94671A` | `#D4A24C` | Melo fin, the seal mark, the risk limit |
 | `--ok` / `--bad` | `#16764A` / `#B3362B` | `#4CC38A` / `#F2857A` | Approved / refused |
 
 Contrast, calculated (WCAG 2.2):

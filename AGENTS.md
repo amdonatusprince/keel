@@ -1,4 +1,4 @@
-# AGENTS.md: how to build, test and run Keel
+# AGENTS.md: how to build, test and run Melo
 
 ## Requirements
 
@@ -58,27 +58,31 @@ proofs and submit moves from the browser. For development, run
 `cd agent && pnpm server` and `cd web && pnpm dev` (http://localhost:5173,
 proxies `/api` to 8787).
 
-Server settings (environment or `.env`):
+Server settings (environment or `.env`; the older `KEEL_*` names still work):
 
 | Variable | Default | Meaning |
 |---|---|---|
 | `PORT` | `8787` | HTTP port |
-| `KEEL_OPERATOR` | `keel-agent` | Stellar CLI identity that pays for submitted moves and price snapshots. Needs only XLM for fees: the proof is the authorisation |
-| `KEEL_PROVER` | `local` on x86_64 Linux, else `github` | Where Groth16 proofs are made |
-| `KEEL_GITHUB_REPO` / `KEEL_GITHUB_REF` | this repo / `main` | Where the `prove` workflow runs |
+| `MELO_OPERATOR` | `keel-agent` | Stellar CLI identity that pays for submitted moves and price snapshots. Needs only XLM for fees: the proof is the authorisation |
+| `MELO_LOCAL_KEYS` | on | Offer this machine's Stellar CLI keys under "Connect wallet" (localhost only). `0` turns it off |
+| `MELO_PROVER` | `local` on x86_64 Linux, else `github` | Where Groth16 proofs are made |
+| `MELO_GITHUB_REPO` / `MELO_GITHUB_REF` | this repo / `main` | Where the `prove` workflow runs |
 
 Admin actions (pause, risk limit) are built by the server and signed in the
-admin's Freighter wallet; the server never holds the admin key.
+admin's Freighter wallet, or (when the app runs on your machine) with a
+Stellar CLI key such as `keel-admin` chosen under "Connect wallet". Local keys
+sign inside the server, only for requests from this machine, and only for this
+vault's calls from the key's own account. `MELO_LOCAL_KEYS=0` turns them off.
 
 ## Proving
 
-RISC Zero's Groth16 wrapper is an x86_64 Docker image. With `KEEL_PROVER=github`
+RISC Zero's Groth16 wrapper is an x86_64 Docker image. With `MELO_PROVER=github`
 the server (or `node src/agent.ts --execute`) dispatches
 `.github/workflows/prove.yml` with the prover input, waits for it (about 7 to
 10 minutes on a standard runner), downloads the proof and checks its image ID.
 The workflow proves with the committed guest binary `prover/guest-elf/keel_guest.bin`,
 so the image ID always matches the deployed vault. On an x86_64 Linux machine
-with Docker, `KEEL_PROVER=local` proves in place.
+with Docker, `MELO_PROVER=local` proves in place.
 
 If you change the guest, rebuild it, copy
 `prover/target/riscv-guest/keel-methods/keel_guest/riscv32im-risc0-zkvm-elf/release/keel_guest.bin`
