@@ -7,6 +7,7 @@
 # Runs on pushes to prove/** branches, or manually with a chosen input file.
 # Download the result with:  gh run download <run-id> -n keel-proof
 name: prove
+run-name: prove ${{ inputs.job_id || github.ref_name }}
 
 on:
   push:
@@ -14,8 +15,14 @@ on:
   workflow_dispatch:
     inputs:
       input:
-        description: Prover input JSON (written by agent/src/build-input.ts)
+        description: Path of a prover input JSON in the repo
         default: prover/fixtures/live-xlm-10pct.json
+      input_json:
+        description: Prover input JSON itself (overrides input; sent by the Keel server)
+        default: ""
+      job_id:
+        description: Id the Keel server uses to find this run
+        default: ""
 
 permissions:
   contents: read
@@ -51,6 +58,14 @@ jobs:
 
       - name: Machine
         run: nproc && free -g
+
+      - name: Write input
+        if: ${{ inputs.input_json != '' }}
+        env:
+          INPUT_JSON: ${{ inputs.input_json }}
+        run: |
+          printf '%s' "$INPUT_JSON" > dispatched-input.json
+          echo "INPUT=dispatched-input.json" >> "$GITHUB_ENV"
 
       - name: Prove (Groth16)
         run: |

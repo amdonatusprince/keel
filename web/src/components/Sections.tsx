@@ -1,0 +1,407 @@
+import { Activity as ActivityIcon, Bot, CircleCheck, CircleX, Pause, Play, RefreshCw, ShieldCheck } from "lucide-react";
+import { useState } from "react";
+import type { Decision, VaultState } from "../lib/api";
+import { ago, duration, explorer, kusd, plainError, short } from "../lib/format";
+import { Badge, Button, Card, CopyButton, Link, Mono, SectionTitle, Skeleton } from "./ui";
+
+/* ---------------------------------------------------------------- markets */
+
+function Sparkline({ points, tone }: { points: number[]; tone: "navy" | "brass" }) {
+  const w = 240;
+  const h = 56;
+  const min = Math.min(...points);
+  const max = Math.max(...points);
+  const span = max - min || 1;
+  const xy = points.map((p, i) => [(i / (points.length - 1)) * w, h - 4 - ((p - min) / span) * (h - 8)]);
+  const d = xy.map(([x, y], i) => `${i ? "L" : "M"}${x.toFixed(1)},${y.toFixed(1)}`).join(" ");
+  const color = tone === "navy" ? "var(--navy)" : "var(--brass)";
+  return (
+    <svg viewBox={`0 0 ${w} ${h}`} className="h-14 w-full" preserveAspectRatio="none" aria-hidden="true">
+      <path d={`${d} L${w},${h} L0,${h} Z`} fill={color} opacity="0.08" />
+      <path d={d} fill="none" stroke={color} strokeWidth="1.75" vectorEffect="non-scaling-stroke" strokeLinejoin="round" />
+    </svg>
+  );
+}
+
+export function Markets({ s, onSnapshot, snapBusy, snapError }: { s: VaultState | null; onSnapshot: () => void; snapBusy: boolean; snapError: string | null }) {
+  const last = s?.prices[0]?.points.at(-1)?.t;
+  return (
+    <section aria-labelledby="markets-title" className="mx-auto max-w-7xl px-4 pt-20 md:px-6 lg:px-8">
+      <div className="flex flex-wrap items-end justify-between gap-4">
+        <SectionTitle id="markets-title" eyebrow="Markets" title="The price history every proof replays">
+          Each round comes from the Reflector oracle and is folded into a hash stored by the vault, so nobody can
+          rewrite history to make a risky move look safe.
+        </SectionTitle>
+        <div className="mb-6 flex flex-col items-start gap-1 md:mb-8 md:items-end">
+          <Button variant="secondary" onClick={onSnapshot} loading={snapBusy} disabled={!s}>
+            <RefreshCw className="size-4" aria-hidden="true" /> Record latest prices
+          </Button>
+          {last && <p className="text-xs text-muted">Last round {ago(last * 1000)}</p>}
+          {snapError && <p role="alert" className="max-w-xs text-xs text-bad md:text-right">{snapError}</p>}
+        </div>
+      </div>
+      <div className="grid gap-4 md:grid-cols-2">
+        {s
+          ? s.prices.map((p, i) => {
+              const series = p.points.map((x) => x.price);
+              const first = series[0];
+              const lastP = series.at(-1)!;
+              const change = ((lastP - first) / first) * 100;
+              return (
+                <Card key={p.asset} as="article" className="p-5">
+                  <div className="flex items-baseline justify-between gap-3">
+                    <h3 className="text-sm font-medium text-ink">{p.asset} / USD</h3>
+                    <span className={`num text-xs ${change >= 0 ? "text-ok" : "text-bad"}`}>
+                      {change >= 0 ? "+" : ""}
+                      {change.toFixed(2)}% over {p.points.length} rounds
+                    </span>
+                  </div>
+                  <p className="num mt-1 font-display text-3xl font-medium tracking-tight text-ink">${lastP.toFixed(lastP < 2 ? 5 : 2)}</p>
+                  <div className="mt-3">
+                    <Sparkline points={series} tone={i % 2 ? "brass" : "navy"} />
+                  </div>
+                </Card>
+              );
+            })
+          : [0, 1].map((i) => (
+              <Card key={i} as="div" className="p-5">
+                <Skeleton className="h-4 w-24" />
+                <Skeleton className="mt-3 h-8 w-32" />
+                <Skeleton className="mt-4 h-14 w-full" />
+              </Card>
+            ))}
+      </div>
+      {s && (
+        <p className="mt-3 flex flex-wrap items-center gap-2 text-xs text-muted">
+          <ShieldCheck className={`size-3.5 ${s.headVerified ? "text-ok" : "text-bad"}`} aria-hidden="true" />
+          {s.headVerified ? "Replayed history matches the vault's hash" : "Replayed history does not match the vault's hash"}
+          <Mono className="text-ink-2">{short(s.head, 10, 6)}</Mono>
+        </p>
+      )}
+    </section>
+  );
+}
+
+/* --------------------------------------------------------------- activity */
+
+export function Activity({ s, decisions }: { s: VaultState | null; decisions: Decision[] | null }) {
+  const label = (i: number) => s?.targets[i]?.label ?? `Target ${i}`;
+  return (
+    <section id="activity" aria-labelledby="activity-title" className="mx-auto max-w-7xl px-4 pt-20 md:px-6 lg:px-8">
+      <SectionTitle id="activity-title" eyebrow="Activity" title="Every move, and every move that was stopped">
+        Executed moves are on-chain and link to their transaction. Refused proposals never reach the chain, so they
+        come from this server's agent log.
+      </SectionTitle>
+      <div className="grid gap-4 lg:grid-cols-2">
+        <Card className="p-0" aria-labelledby="moves-title">
+          <header className="flex items-center justify-between border-b border-line px-5 py-4">
+            <h3 id="moves-title" className="flex items-center gap-2 text-sm font-semibold text-ink">
+              <ShieldCheck className="size-4 text-ok" aria-hidden="true" /> Proven moves
+            </h3>
+            <Badge>On-chain</Badge>
+          </header>
+          {!s ? (
+            <div className="space-y-3 p-5">
+              <Skeleton className="h-12 w-full" />
+              <Skeleton className="h-12 w-full" />
+            </div>
+          ) : s.executions.length === 0 ? (
+            <p className="p-5 text-sm text-muted">No moves yet. Run the treasurer and generate a proof to make the first one.</p>
+          ) : (
+            <ul className="divide-y divide-line">
+              {[...s.executions].reverse().map((e) => (
+                <li key={e.txHash} className="flex flex-wrap items-center gap-x-4 gap-y-1 px-5 py-4">
+                  <div className="min-w-0 flex-1">
+                    <p className="text-sm text-ink">
+                      <span className="num font-semibold">{kusd(e.amount)} KUSD</span> to {label(e.target)}
+                    </p>
+                    <p className="text-xs text-muted">
+                      Move #{e.nonce + 1} · {ago(e.closedAt)} · risk {e.varBps} bps
+                    </p>
+                  </div>
+                  <Link href={explorer.tx(e.txHash)} className="text-xs text-ink-2">
+                    <Mono>{short(e.txHash, 6, 6)}</Mono>
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          )}
+        </Card>
+
+        <Card className="p-0" aria-labelledby="decisions-title">
+          <header className="flex items-center justify-between border-b border-line px-5 py-4">
+            <h3 id="decisions-title" className="flex items-center gap-2 text-sm font-semibold text-ink">
+              <Bot className="size-4 text-muted" aria-hidden="true" /> Agent decisions
+            </h3>
+            <Badge>Agent log</Badge>
+          </header>
+          {!decisions ? (
+            <div className="space-y-3 p-5">
+              <Skeleton className="h-12 w-full" />
+              <Skeleton className="h-12 w-full" />
+            </div>
+          ) : decisions.length === 0 ? (
+            <p className="p-5 text-sm text-muted">No agent runs yet on this server. Use “Run the treasurer” above.</p>
+          ) : (
+            <ul className="max-h-[26rem] divide-y divide-line overflow-y-auto">
+              {decisions.map((d) => (
+                <li key={d.id} className="px-5 py-4">
+                  <div className="flex flex-wrap items-center gap-2">
+                    {d.error ? (
+                      <Badge tone="bad">Error</Badge>
+                    ) : d.approved ? (
+                      <Badge tone="ok"><CircleCheck className="size-3" aria-hidden="true" /> Approved</Badge>
+                    ) : (
+                      <Badge tone="bad"><CircleX className="size-3" aria-hidden="true" /> Nothing approved</Badge>
+                    )}
+                    {d.unguarded && <Badge tone="bad">Compromised agent</Badge>}
+                    {d.memo && !d.unguarded && <Badge tone="brass">Injected note</Badge>}
+                    {d.txHash && <Badge tone="ok">Executed</Badge>}
+                    <span className="ml-auto text-xs text-muted">{ago(d.at)}</span>
+                  </div>
+                  <ul className="mt-2 space-y-1">
+                    {d.attempts.map((a, i) => (
+                      <li key={i} className="flex flex-wrap items-baseline gap-x-2 text-sm">
+                        <span className={a.ok ? "text-ok" : "text-bad"} aria-hidden="true">{a.ok ? "✓" : "✕"}</span>
+                        <span className="num text-ink">{a.amount_kusd.toLocaleString("en-US")} KUSD</span>
+                        <span className="text-muted">to {label(a.target)}:</span>
+                        <span className="text-ink-2">{a.ok ? `${a.var_bps} bps, approved` : plainError(a.error ?? "refused")}</span>
+                      </li>
+                    ))}
+                  </ul>
+                  {d.error && <p className="mt-1 text-xs break-words text-bad">{d.error}</p>}
+                  {d.planner && <p className="mt-1 text-xs text-muted">{d.planner}</p>}
+                </li>
+              ))}
+            </ul>
+          )}
+        </Card>
+      </div>
+    </section>
+  );
+}
+
+/* -------------------------------------------------------------- governance */
+
+type Wallet = { address: string | null; sign: (xdr: string, np: string) => Promise<string> };
+
+export function Governance({ s, wallet, isAdmin, onChanged, adminCall }: { s: VaultState | null; wallet: Wallet; isAdmin: boolean; onChanged: () => void; adminCall: (kind: string, extra?: Record<string, unknown>) => Promise<string> }) {
+  const [limit, setLimit] = useState("");
+  const [busy, setBusy] = useState<string | null>(null);
+  const [msg, setMsg] = useState<{ ok: boolean; text: string; hash?: string } | null>(null);
+
+  async function act(kind: string, extra?: Record<string, unknown>) {
+    setBusy(kind);
+    setMsg(null);
+    try {
+      const hash = await adminCall(kind, extra);
+      setMsg({ ok: true, text: "Signed and confirmed.", hash });
+      setLimit("");
+      onChanged();
+    } catch (e) {
+      setMsg({ ok: false, text: (e as Error).message });
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  const limitNum = Number(limit);
+  const limitInvalid = limit !== "" && (!Number.isInteger(limitNum) || limitNum < 1 || limitNum > 10000);
+
+  const rows = s
+    ? [
+        ["Risk limit", `${s.policy.maxVarBps} bps`, "Max 95% value-at-risk per period, after any move"],
+        ["Largest move", `${s.policy.maxMoveBps / 100}%`, "Of the vault's total value, per move"],
+        ["Cooldown", duration(s.policy.cooldownSecs), "Minimum time between moves"],
+        ["Price rounds", `Every ${duration(s.policy.snapshotIntervalSecs)}`, "How often anyone may record prices"],
+        ["Price freshness", duration(s.policy.maxPriceAgeSecs), "Older oracle prices are refused"],
+      ]
+    : null;
+
+  return (
+    <section id="governance" aria-labelledby="governance-title" className="mx-auto max-w-7xl px-4 pt-20 md:px-6 lg:px-8">
+      <SectionTitle id="governance-title" eyebrow="Governance" title="Humans set the rules. The vault enforces them.">
+        The policy lives in the vault contract. Only the admin can change it, by signing with their wallet. The AI
+        cannot.
+      </SectionTitle>
+      <div className="grid gap-4 lg:grid-cols-[1.2fr_1fr]">
+        <Card className="p-0" aria-labelledby="policy-title">
+          <header className="border-b border-line px-5 py-4">
+            <h3 id="policy-title" className="text-sm font-semibold text-ink">Policy</h3>
+          </header>
+          <dl className="divide-y divide-line">
+            {(rows ?? Array.from({ length: 5 }, () => null)).map((r, i) => (
+              <div key={i} className="grid grid-cols-[1fr_auto] gap-x-4 gap-y-0.5 px-5 py-3.5">
+                {r ? (
+                  <>
+                    <dt className="text-sm text-ink">{r[0]}</dt>
+                    <dd className="num row-span-2 self-center text-right text-sm font-semibold text-ink">{r[1]}</dd>
+                    <dd className="text-xs text-muted">{r[2]}</dd>
+                  </>
+                ) : (
+                  <Skeleton className="col-span-2 h-8 w-full" />
+                )}
+              </div>
+            ))}
+          </dl>
+        </Card>
+
+        <Card className="flex flex-col p-5" aria-labelledby="admin-title">
+          <h3 id="admin-title" className="flex items-center gap-2 text-sm font-semibold text-ink">
+            <ActivityIcon className="size-4 text-brass-ink" aria-hidden="true" /> Admin actions
+          </h3>
+          <p className="mt-1 text-sm text-muted">
+            {!wallet.address
+              ? "Connect the admin's wallet to change the policy or pause the vault."
+              : isAdmin
+                ? "You're connected as the vault admin. Each action opens your wallet to sign."
+                : "The connected wallet isn't this vault's admin, so these actions are locked."}
+          </p>
+          {s && (
+            <p className="mt-2 flex items-center gap-1 text-xs text-muted">
+              Admin <Mono className="text-ink-2">{short(s.contracts.admin, 6, 6)}</Mono>
+              <CopyButton value={s.contracts.admin} label="admin address" />
+            </p>
+          )}
+
+          <div className="mt-4 flex flex-wrap gap-3">
+            {s?.paused ? (
+              <Button variant="secondary" onClick={() => act("unpause")} loading={busy === "unpause"} disabled={!isAdmin}>
+                <Play className="size-4" aria-hidden="true" /> Resume vault
+              </Button>
+            ) : (
+              <Button variant="danger" onClick={() => act("pause")} loading={busy === "pause"} disabled={!isAdmin || !s}>
+                <Pause className="size-4" aria-hidden="true" /> Pause vault
+              </Button>
+            )}
+          </div>
+
+          <form
+            className="mt-5 border-t border-line pt-5"
+            onSubmit={(e) => {
+              e.preventDefault();
+              if (!limitInvalid && limit) act("set_max_var", { max_var_bps: limitNum });
+            }}
+          >
+            <label htmlFor="limit" className="text-sm font-medium text-ink">
+              New risk limit
+            </label>
+            <div className="mt-2 flex gap-2">
+              <div className="relative flex-1">
+                <input
+                  id="limit"
+                  type="number"
+                  inputMode="numeric"
+                  min={1}
+                  max={10000}
+                  step={1}
+                  value={limit}
+                  onChange={(e) => setLimit(e.target.value)}
+                  placeholder={s ? String(s.policy.maxVarBps) : ""}
+                  disabled={!isAdmin}
+                  aria-invalid={limitInvalid || undefined}
+                  aria-describedby="limit-help"
+                  className="min-h-10 w-full rounded-lg border border-line-strong bg-surface px-3 pr-12 text-sm text-ink placeholder:text-muted focus:border-ink focus:outline-none disabled:cursor-not-allowed disabled:bg-surface-2"
+                />
+                <span className="pointer-events-none absolute inset-y-0 right-3 flex items-center text-sm text-muted">bps</span>
+              </div>
+              <Button type="submit" variant="secondary" loading={busy === "set_max_var"} disabled={!isAdmin || !limit || limitInvalid}>
+                Update
+              </Button>
+            </div>
+            <p id="limit-help" className={`mt-1.5 text-xs ${limitInvalid ? "text-bad" : "text-muted"}`}>
+              {limitInvalid ? "Enter a whole number from 1 to 10,000." : "1 bps = 0.01% of the vault's value."}
+            </p>
+          </form>
+
+          {msg && (
+            <p role={msg.ok ? "status" : "alert"} className={`mt-4 rounded-lg px-3 py-2 text-sm ${msg.ok ? "bg-ok-soft text-ok" : "bg-bad-soft text-bad"}`}>
+              {msg.text}{" "}
+              {msg.hash && (
+                <a className="underline underline-offset-4" href={explorer.tx(msg.hash)} target="_blank" rel="noreferrer">
+                  View transaction
+                </a>
+              )}
+            </p>
+          )}
+        </Card>
+      </div>
+    </section>
+  );
+}
+
+/* ------------------------------------------------------------ how it works */
+
+const STEPS = [
+  ["Prices go on-chain", "Every five minutes anyone can record Reflector's prices. The vault keeps a running hash of the whole history."],
+  ["The AI proposes", "A model (Gemini, Claude, OpenAI or any on OpenRouter) reads the vault and suggests one move. It holds no keys."],
+  ["The math decides", "A risk engine replays the history and measures how much the move could lose on a bad day. Over the limit means refused."],
+  ["The vault verifies", "Approved moves are proven in RISC Zero. The vault checks the proof against its own records before any token moves."],
+];
+
+export function HowItWorks() {
+  return (
+    <section aria-labelledby="how-title" className="mx-auto max-w-7xl px-4 pt-20 md:px-6 lg:px-8">
+      <SectionTitle id="how-title" eyebrow="How it works" title="Four steps, one rule: no proof, no move" />
+      <ol className="grid gap-px overflow-hidden rounded-2xl border border-line bg-line md:grid-cols-2 lg:grid-cols-4">
+        {STEPS.map(([t, b], i) => (
+          <li key={t} className="bg-surface p-6">
+            <span className="num font-display text-2xl font-medium text-brass-ink">0{i + 1}</span>
+            <h3 className="mt-3 text-[15px] font-semibold text-ink">{t}</h3>
+            <p className="mt-2 text-sm leading-relaxed text-muted">{b}</p>
+          </li>
+        ))}
+      </ol>
+    </section>
+  );
+}
+
+/* ----------------------------------------------------------------- footer */
+
+export function Footer({ s }: { s: VaultState | null }) {
+  const items = s
+    ? [
+        ["Vault", s.contracts.vault, explorer.contract(s.contracts.vault)],
+        ["Groth16 verifier", s.contracts.verifier, explorer.contract(s.contracts.verifier)],
+        ["KUSD token", s.contracts.token, explorer.contract(s.contracts.token)],
+        ["Reflector oracle", s.contracts.oracle, explorer.contract(s.contracts.oracle)],
+      ]
+    : [];
+  return (
+    <footer className="mt-24 border-t border-line bg-surface">
+      <div className="mx-auto grid max-w-7xl gap-10 px-4 py-12 md:px-6 lg:grid-cols-[1fr_2fr] lg:px-8">
+        <div>
+          <p className="font-display text-xl font-medium text-ink">Keel</p>
+          <p className="mt-2 max-w-xs text-sm leading-relaxed text-muted">
+            A proof-gated AI treasury on Stellar. Testnet deployment, open source.
+          </p>
+          <a className="mt-4 inline-flex text-sm text-ink-2 underline underline-offset-4 hover:text-ink" href="https://github.com/amdonatusprince/keel" target="_blank" rel="noreferrer">
+            Source on GitHub
+          </a>
+        </div>
+        <dl className="grid gap-x-8 gap-y-4 sm:grid-cols-2">
+          {items.map(([label, id, href]) => (
+            <div key={label} className="min-w-0">
+              <dt className="text-xs text-muted">{label}</dt>
+              <dd className="mt-0.5 flex items-center gap-1">
+                <a href={href} target="_blank" rel="noreferrer" className="truncate font-mono text-xs text-ink-2 underline decoration-line-strong underline-offset-4 hover:text-ink">
+                  {short(id, 8, 8)}
+                </a>
+                <CopyButton value={id} label={`${label} address`} />
+              </dd>
+            </div>
+          ))}
+          {s && (
+            <div className="min-w-0 sm:col-span-2">
+              <dt className="text-xs text-muted">Risk engine image ID (what every proof must come from)</dt>
+              <dd className="mt-0.5 flex items-center gap-1">
+                <span className="truncate font-mono text-xs text-ink-2">{s.imageId}</span>
+                <CopyButton value={s.imageId} label="image ID" />
+              </dd>
+            </div>
+          )}
+        </dl>
+      </div>
+    </footer>
+  );
+}

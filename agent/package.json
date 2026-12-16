@@ -10,7 +10,9 @@
     "input": "node src/build-input.ts",
     "execute": "node src/execute.ts",
     "agent": "node src/agent.ts",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "server": "node src/server.ts",
+    "start": "node src/server.ts"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.22.0",

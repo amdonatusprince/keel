@@ -1,0 +1,138 @@
+@import "tailwindcss";
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+/* Keel brand: navy hull, brass keel, ivory paper. See brand.md. */
+:root {
+  --bg: #f6f3ec;
+  --surface: #ffffff;
+  --surface-2: #fbf9f4;
+  --ink: #0f1e30;
+  --ink-2: #33415a;
+  --muted: #5a6577;
+  --line: #e3ddd0;
+  --line-strong: #cfc6b4;
+  --brass: #c8963e;
+  --brass-ink: #855c17; /* brass for text: 5.3:1 on ivory */
+  --brass-soft: #f3e7cf;
+  --navy: #0f1e30;
+  --slate: #8b97a8;
+  --ok: #1d7a4b;
+  --ok-soft: #e1f1e7;
+  --bad: #b3362b;
+  --bad-soft: #f8e3df;
+  --focus: #c8963e;
+  --shadow: 0 1px 2px rgb(15 30 48 / 0.05), 0 8px 24px -12px rgb(15 30 48 / 0.12);
+}
+
+.dark {
+  --bg: #0a1320;
+  --surface: #0f1b2b;
+  --surface-2: #132235;
+  --ink: #eee9df;
+  --ink-2: #c6cdd8;
+  --muted: #95a2b5;
+  --line: #1f3047;
+  --line-strong: #2c4260;
+  --brass: #d4a24c;
+  --brass-ink: #e2b866;
+  --brass-soft: #2a2416;
+  --navy: #eee9df;
+  --slate: #4f6582;
+  --ok: #4cc38a;
+  --ok-soft: #10291f;
+  --bad: #f07a6e;
+  --bad-soft: #2f1716;
+  --focus: #e2b866;
+  --shadow: 0 1px 2px rgb(0 0 0 / 0.3), 0 12px 32px -16px rgb(0 0 0 / 0.6);
+}
+
+@theme inline {
+  --color-bg: var(--bg);
+  --color-surface: var(--surface);
+  --color-surface-2: var(--surface-2);
+  --color-ink: var(--ink);
+  --color-ink-2: var(--ink-2);
+  --color-muted: var(--muted);
+  --color-line: var(--line);
+  --color-line-strong: var(--line-strong);
+  --color-brass: var(--brass);
+  --color-brass-ink: var(--brass-ink);
+  --color-brass-soft: var(--brass-soft);
+  --color-navy: var(--navy);
+  --color-slate: var(--slate);
+  --color-ok: var(--ok);
+  --color-ok-soft: var(--ok-soft);
+  --color-bad: var(--bad);
+  --color-bad-soft: var(--bad-soft);
+  --font-sans: "Inter Variable", ui-sans-serif, system-ui, sans-serif;
+  --font-display: "Fraunces Variable", ui-serif, Georgia, serif;
+  --font-mono: "JetBrains Mono Variable", ui-monospace, monospace;
+  --shadow-card: var(--shadow);
+}
+
+html {
+  background: var(--bg);
+  color: var(--ink);
+  color-scheme: light;
+  scroll-behavior: smooth;
+  scroll-padding-top: 5rem;
+}
+html.dark {
+  color-scheme: dark;
+}
+body {
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+  font-feature-settings: "cv11", "ss01";
+}
+.num {
+  font-variant-numeric: tabular-nums;
+}
+:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+  border-radius: 6px;
+}
+::selection {
+  background: var(--brass-soft);
+}
+
+/* Waterline: the hairline the hero sits on, with the keel below it. */
+.waterline {
+  background-image: linear-gradient(90deg, transparent, var(--line-strong) 12%, var(--line-strong) 88%, transparent);
+  height: 1px;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .rise {
+    animation: rise 250ms cubic-bezier(0, 0, 0.2, 1) both;
+  }
+  .pulse-dot {
+    animation: pulse 2s ease-in-out infinite;
+  }
+  .shimmer {
+    background: linear-gradient(90deg, var(--surface-2) 0%, var(--line) 50%, var(--surface-2) 100%);
+    background-size: 200% 100%;
+    animation: shimmer 1.4s ease-in-out infinite;
+  }
+}
+.shimmer {
+  background-color: var(--surface-2);
+}
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+}
+@keyframes pulse {
+  50% {
+    opacity: 0.35;
+  }
+}
+@keyframes shimmer {
+  to {
+    background-position: -200% 0;
+  }
+}

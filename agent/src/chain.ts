@@ -143,13 +143,76 @@ export function chainHead(snapshots: Price[][]): string {
 }
 
 /** JSON with bigints written as plain integers (the prover parses them as i128). */
-export function toJson(value: unknown): string {
+export function toJson(value: unknown, indent: number = 2): string {
   return JSON.stringify(
     value,
     (_k, v) => (typeof v === "bigint" ? (JSON as any).rawJSON(v.toString()) : v),
-    2,
+    indent,
   );
 }
+
+/** Read-only call on any contract (e.g. the token's `balance`). */
+export async function viewOn(contractId: string, method: string, ...args: xdr.ScVal[]): Promise<any> {
+  return scValToNative(await viewRaw(contractId, method, ...args));
+}
+
+/** Read-only call returning the raw ScVal (to edit and send back, e.g. the policy). */
+export async function viewRaw(contractId: string, method: string, ...args: xdr.ScVal[]): Promise<xdr.ScVal> {
+  const account = await server.getAccount(deployment.admin);
+  const tx = new TransactionBuilder(account, { fee: BASE_FEE, networkPassphrase: passphrase })
+    .addOperation(new Contract(contractId).call(method, ...args))
+    .setTimeout(30)
+    .build();
+  const sim = await server.simulateTransaction(tx);
+  if (rpc.Api.isSimulationError(sim)) throw new Error(`${method}: ${sim.error}`);
+  return sim.result!.retval;
+}
+
+export type VaultEvent = {
+  kind: string;
+  topic: unknown[];
+  value: unknown;
+  ledger: number;
+  closedAt: string;
+  txHash: string;
+};
+
+/** All vault events whose first topic is `kind` (e.g. "exec", "paused"), oldest first. */
+export async function fetchEvents(kind: string): Promise<VaultEvent[]> {
+  const health = await server.getHealth();
+  const start = Math.max(deployment.start_ledger ?? health.oldestLedger, health.oldestLedger);
+  const out: VaultEvent[] = [];
+  const filters: rpc.Api.EventFilter[] = [
+    {
+      type: "contract",
+      contractIds: [deployment.vault],
+      topics: [[nativeToScVal(kind, { type: "symbol" }).toXDR("base64"), "**"]],
+    },
+  ];
+  let cursor: string | undefined;
+  for (;;) {
+    const page = cursor
+      ? await server.getEvents({ filters, cursor, limit: 200 })
+      : await server.getEvents({ filters, startLedger: start, limit: 200 });
+    for (const ev of page.events) {
+      out.push({
+        kind,
+        topic: ev.topic.map((t) => scValToNative(t)),
+        value: scValToNative(ev.value),
+        ledger: ev.ledger,
+        closedAt: ev.ledgerClosedAt,
+        txHash: ev.txHash,
+      });
+    }
+    const scannedTo = Number(BigInt(page.cursor.split("-")[0]) >> 32n);
+    if (page.events.length < 200 && scannedTo >= page.latestLedger - 1) break;
+    if (page.cursor === cursor) break;
+    cursor = page.cursor;
+  }
+  return out;
+}
+
+export { passphrase };
 
 /** Secret key of a Stellar CLI identity. Never written to disk by Keel. */
 export function signer(identity: string): Keypair {

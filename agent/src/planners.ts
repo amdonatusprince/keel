@@ -179,7 +179,7 @@ const KEYS: Record<string, string[]> = {
 
 /** Load agent/.env, then the repo's .env (both git-ignored), if present.
  *  Variables already set in the shell win. */
-function loadDotEnv() {
+export function loadDotEnv() {
   for (const rel of ["../.env", "../../.env"]) {
     try {
       process.loadEnvFile(new URL(rel, import.meta.url));
