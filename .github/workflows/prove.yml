@@ -4,14 +4,12 @@
 # Apple Silicon laptop, and a template for a production prover. The prover is
 # not trusted: the vault verifies every proof against its own on-chain state.
 #
-# Runs on pushes to prove/** branches, or manually with a chosen input file.
-# Download the result with:  gh run download <run-id> -n keel-proof
+# Started by the Keel server (agent/src/prover.ts) with the input inline, or by
+# hand with a path. Download the result with:  gh run download <run-id> -n keel-proof
 name: prove
 run-name: prove ${{ inputs.job_id || github.ref_name }}
 
 on:
-  push:
-    branches: ["prove/**"]
   workflow_dispatch:
     inputs:
       input:

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
+import { Mark } from "./components/Logo";
 import { Overview } from "./components/Overview";
 import { Activity, Footer, Governance, HowItWorks, Markets } from "./components/Sections";
 import { TopBar } from "./components/TopBar";
@@ -7,7 +8,33 @@ import { Button } from "./components/ui";
 import { api, type Decision, type VaultState } from "./lib/api";
 import { useWallet } from "./lib/wallet";
 
+function NotFound() {
+  return (
+    <main className="mx-auto flex min-h-dvh max-w-xl flex-col justify-center px-4">
+      <a href="/" className="text-navy" aria-label="Keel home">
+        <Mark className="size-12" />
+      </a>
+      <h1 className="mt-8 text-4xl font-semibold tracking-[-0.03em] text-ink">This page ran aground</h1>
+      <p className="mt-4 text-lg leading-relaxed text-ink-2">
+        There’s nothing at <span className="seal">{window.location.pathname}</span>. The vault, the treasurer and
+        every proven move are on the home page.
+      </p>
+      <a
+        href="/"
+        className="mt-8 inline-flex min-h-12 w-fit items-center rounded-lg bg-ink px-5 text-[15px] font-medium text-bg transition-colors duration-150 hover:bg-ink/85"
+      >
+        Back to the vault
+      </a>
+    </main>
+  );
+}
+
 export default function App() {
+  if (window.location.pathname !== "/" && window.location.pathname !== "/index.html") return <NotFound />;
+  return <Dashboard />;
+}
+
+function Dashboard() {
   const wallet = useWallet();
   const [state, setState] = useState<VaultState | null>(null);
   const [decisions, setDecisions] = useState<Decision[] | null>(null);
@@ -63,7 +90,7 @@ export default function App() {
         <div role="alert" className="border-b border-bad/30 bg-bad-soft">
           <div className="mx-auto flex max-w-7xl flex-wrap items-center gap-3 px-4 py-3 text-sm text-bad md:px-6 lg:px-8">
             <span>
-              Couldn't reach the Keel server: {error}. {state ? "Showing the last data received." : ""}
+              Couldn’t reach the Keel server: {error}. {state ? "Showing the last data received." : ""}
             </span>
             <Button variant="secondary" onClick={refresh}>
               Retry

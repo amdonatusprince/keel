@@ -4,8 +4,7 @@ import { useState, type ButtonHTMLAttributes, type ReactNode } from "react";
 type Variant = "primary" | "secondary" | "ghost" | "danger";
 
 const variants: Record<Variant, string> = {
-  primary:
-    "bg-ink text-bg hover:bg-ink/90 disabled:bg-ink/40 shadow-card",
+  primary: "bg-ink text-bg hover:bg-ink/85 disabled:bg-ink/40",
   secondary:
     "bg-surface text-ink border border-line-strong hover:border-ink/40 hover:bg-surface-2 disabled:text-muted",
   ghost: "text-ink-2 hover:text-ink hover:bg-surface-2 disabled:text-muted",
@@ -24,7 +23,7 @@ export function Button({
       {...props}
       disabled={props.disabled || loading}
       aria-busy={loading || undefined}
-      className={`inline-flex min-h-10 items-center justify-center gap-2 rounded-lg px-4 text-sm font-medium transition-[background-color,border-color,color,transform] duration-100 ease-out active:scale-[0.98] disabled:cursor-not-allowed disabled:active:scale-100 ${variants[variant]} ${className}`}
+      className={`inline-flex min-h-11 items-center justify-center gap-2 rounded-lg px-4 text-[15px] font-medium transition-[background-color,border-color,color,transform] duration-150 ease-out active:scale-[0.98] disabled:active:scale-100 ${variants[variant]} ${className}`}
     >
       {loading && <LoaderCircle className="size-4 animate-spin motion-reduce:animate-none" aria-hidden="true" />}
       {children}
@@ -34,24 +33,19 @@ export function Button({
 
 export function Card({ children, className = "", as: As = "section", ...rest }: { children: ReactNode; className?: string; as?: "section" | "div" | "article"; id?: string; "aria-labelledby"?: string }) {
   return (
-    <As {...rest} className={`rounded-2xl border border-line bg-surface shadow-card ${className}`}>
+    <As {...rest} className={`rounded-xl border border-line bg-surface ${className}`}>
       {children}
     </As>
   );
 }
 
-export function Eyebrow({ children, className = "" }: { children: ReactNode; className?: string }) {
-  return <p className={`text-xs font-semibold uppercase tracking-[0.14em] text-brass-ink ${className}`}>{children}</p>;
-}
-
-export function SectionTitle({ id, eyebrow, title, children }: { id: string; eyebrow: string; title: string; children?: ReactNode }) {
+export function SectionTitle({ id, title, children }: { id: string; title: ReactNode; children?: ReactNode }) {
   return (
-    <div className="mb-6 flex flex-col gap-2 md:mb-8">
-      <Eyebrow>{eyebrow}</Eyebrow>
-      <h2 id={id} className="font-display text-2xl font-medium tracking-tight text-ink md:text-3xl">
+    <div className="mb-8 flex flex-col gap-3 md:mb-10">
+      <h2 id={id} className="max-w-3xl text-[1.75rem] leading-[1.15] font-semibold tracking-[-0.02em] text-ink md:text-[2.25rem]">
         {title}
       </h2>
-      {children && <p className="max-w-prose text-[15px] leading-relaxed text-muted">{children}</p>}
+      {children && <p className="max-w-[62ch] text-[17px] leading-relaxed text-ink-2">{children}</p>}
     </div>
   );
 }
@@ -61,19 +55,19 @@ const tones: Record<Tone, string> = {
   neutral: "bg-surface-2 text-ink-2 border-line",
   ok: "bg-ok-soft text-ok border-ok/25",
   bad: "bg-bad-soft text-bad border-bad/25",
-  brass: "bg-brass-soft text-brass-ink border-brass/30",
+  brass: "bg-surface-2 text-ink border-line-strong",
 };
 
 export function Badge({ tone = "neutral", children, className = "" }: { tone?: Tone; children: ReactNode; className?: string }) {
   return (
-    <span className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-xs font-medium whitespace-nowrap ${tones[tone]} ${className}`}>
+    <span className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-[13px] font-medium whitespace-nowrap ${tones[tone]} ${className}`}>
       {children}
     </span>
   );
 }
 
 export function Skeleton({ className = "" }: { className?: string }) {
-  return <div className={`shimmer rounded-md ${className}`} aria-hidden="true" />;
+  return <div className={`rounded-lg bg-line/70 ${className}`} aria-hidden="true" />;
 }
 
 export function Link({ href, children, className = "" }: { href: string; children: ReactNode; className?: string }) {
@@ -82,7 +76,7 @@ export function Link({ href, children, className = "" }: { href: string; childre
       href={href}
       target="_blank"
       rel="noreferrer"
-      className={`inline-flex items-center gap-1 underline decoration-line-strong underline-offset-4 transition-colors duration-100 hover:text-ink hover:decoration-brass ${className}`}
+      className={`inline-flex items-center gap-1 underline decoration-line-strong underline-offset-4 transition-colors duration-150 hover:text-ink hover:decoration-ink ${className}`}
     >
       {children}
       <ExternalIcon className="size-3.5 shrink-0" aria-hidden="true" />
@@ -102,7 +96,7 @@ export function Copy_({ value, label }: { value: string; label: string }) {
           setTimeout(() => setDone(false), 1500);
         });
       }}
-      className="inline-flex size-10 shrink-0 items-center justify-center rounded-md text-muted transition-colors duration-100 hover:bg-surface-2 hover:text-ink"
+      className="inline-flex size-11 shrink-0 items-center justify-center rounded-lg text-muted transition-colors duration-150 hover:bg-surface-2 hover:text-ink"
       aria-label={done ? `${label} copied` : `Copy ${label}`}
     >
       {done ? <Check className="size-4 text-ok" aria-hidden="true" /> : <Copy className="size-4" aria-hidden="true" />}

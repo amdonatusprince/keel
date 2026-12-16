@@ -85,6 +85,7 @@ export type Job = {
   txHash?: string;
   error?: string;
   startedAt: number;
+  move?: { target: number; amount: string; var_bps: number } | null;
 };
 
 async function json<T>(res: Response): Promise<T> {

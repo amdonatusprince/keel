@@ -10,7 +10,7 @@
 // the server only builds them.
 import { Contract, TransactionBuilder, nativeToScVal, rpc, xdr } from "@stellar/stellar-sdk";
 import { randomUUID } from "node:crypto";
-import { appendFileSync, existsSync, mkdirSync, readFileSync } from "node:fs";
+import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import { homedir } from "node:os";
 import { extname, join, normalize } from "node:path";
@@ -32,7 +32,7 @@ import {
 } from "./chain.ts";
 import { executeArgs, type Proof } from "./execute.ts";
 import { loadDotEnv } from "./planners.ts";
-import { proveGroth16, proverBackend, risk } from "./prover.ts";
+import { awaitGithubRun, proveGroth16, proverBackend, risk } from "./prover.ts";
 import { ORACLE_SCALE, runTreasurer, type Approved } from "./treasurer.ts";
 
 loadDotEnv(); // API keys from agent/.env or the repo's .env (both git-ignored)
@@ -187,17 +187,58 @@ type Job = {
   decisionId: string;
   stage: "queued" | "dispatching" | "proving" | "downloading" | "ready" | "submitted" | "failed";
   url?: string;
+  runId?: string;
   proof?: Proof;
   txHash?: string;
   error?: string;
   startedAt: number;
 };
-const approvedMoves = new Map<string, Approved>(); // decision id -> approved move + input
-const jobs = new Map<string, Job>();
+
+// Jobs and approved moves survive a server restart: a proof takes minutes, and
+// losing track of it would strand the user's move.
+const JOBS = join(DATA, "jobs.json");
+const MOVES = join(DATA, "approved.json");
+const jobs = new Map<string, Job>(existsSync(JOBS) ? Object.entries(JSON.parse(readFileSync(JOBS, "utf8"))) : []);
+const approvedMoves = new Map<string, Approved>( // decision id -> approved move + prover input
+  existsSync(MOVES) ? Object.entries(revive(JSON.parse(readFileSync(MOVES, "utf8")))) : [],
+);
+function saveJobs() {
+  writeFileSync(JOBS, toJson(Object.fromEntries(jobs), 0));
+}
+function saveMoves() {
+  writeFileSync(MOVES, toJson(Object.fromEntries(approvedMoves), 0));
+}
+/** Prover inputs hold i128 values: turn integers back into bigints after JSON.parse. */
+function revive(v: any): any {
+  if (Array.isArray(v)) return v.map(revive);
+  if (v && typeof v === "object") return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, revive(x)]));
+  return typeof v === "number" && Number.isInteger(v) ? BigInt(v) : v;
+}
 
 function activeJob() {
   return [...jobs.values()].find((j) => !["ready", "submitted", "failed"].includes(j.stage));
 }
+
+function track(job: Job, work: Promise<Proof>) {
+  work
+    .then((proof) => {
+      job.proof = proof;
+      job.stage = "ready";
+      record({ id: job.decisionId, proof: { kind: proof.kind, url: job.url } });
+    })
+    .catch((e) => {
+      job.stage = "failed";
+      job.error = (e as Error).message;
+    })
+    .finally(saveJobs);
+}
+
+const onProgress = (job: Job) => (stage: string, d?: Record<string, unknown>) => {
+  job.stage = stage as Job["stage"];
+  if (d?.url) job.url = String(d.url);
+  if (d?.runId) job.runId = String(d.runId);
+  saveJobs();
+};
 
 async function startProof(decisionId: string): Promise<Job> {
   const move = approvedMoves.get(decisionId);
@@ -206,26 +247,26 @@ async function startProof(decisionId: string): Promise<Job> {
   // A proof binds the vault's exact state; refuse early if it has moved on.
   const vault = await readVault();
   const input = move.input as { nonce: bigint; snapshots: never };
-  if (vault.nonce !== input.nonce || chainHead(input.snapshots) !== vault.head) {
+  if (BigInt(vault.nonce) !== BigInt(input.nonce) || chainHead(input.snapshots) !== vault.head) {
     throw new HttpError(409, "The vault changed since this proposal. Run the agent again.");
   }
   const job: Job = { id: randomUUID(), decisionId, stage: "queued", startedAt: Date.now() };
   jobs.set(job.id, job);
-  proveGroth16(move.input, (stage, d) => {
-    job.stage = stage as Job["stage"];
-    if (d?.url) job.url = String(d.url);
-  })
-    .then((proof) => {
-      job.proof = proof;
-      job.stage = "ready";
-      record({ id: decisionId, proof: { kind: proof.kind, url: job.url } });
-    })
-    .catch((e) => {
-      job.stage = "failed";
-      job.error = (e as Error).message;
-    });
+  saveJobs();
+  track(job, proveGroth16(move.input, onProgress(job)));
   return job;
 }
+
+// Resume jobs that were in flight when the server stopped.
+for (const job of jobs.values()) {
+  if (["ready", "submitted", "failed"].includes(job.stage)) continue;
+  if (job.runId) track(job, awaitGithubRun(job.runId, onProgress(job)));
+  else {
+    job.stage = "failed";
+    job.error = "The server restarted before the prover started. Generate the proof again.";
+  }
+}
+saveJobs();
 
 // ------------------------------------------------------------ transactions
 
@@ -334,8 +375,10 @@ function serveStatic(res: ServerResponse, path: string) {
     return;
   }
   const file = normalize(join(WEB, path === "/" ? "index.html" : path));
-  const target = file.startsWith(WEB) && existsSync(file) && extname(file) ? file : join(WEB, "index.html");
-  res.writeHead(200, {
+  const found = file.startsWith(WEB) && existsSync(file) && !!extname(file);
+  const target = found ? file : join(WEB, "index.html");
+  // Unknown paths still get the app (it renders the 404 page) but with a 404 status.
+  res.writeHead(found || path === "/" ? 200 : 404, {
     "content-type": MIME[extname(target)] ?? "application/octet-stream",
     "cache-control": target.includes("/assets/") ? "public, max-age=31536000, immutable" : "no-cache",
   });
@@ -372,6 +415,7 @@ async function route(req: IncomingMessage, res: ServerResponse) {
       );
       if (approved) {
         approvedMoves.set(id, approved);
+        saveMoves();
         decision.approved = { target: approved.target, amount: approved.amount, var_bps: approved.var_bps };
       }
     } catch (e) {
@@ -386,13 +430,16 @@ async function route(req: IncomingMessage, res: ServerResponse) {
     const b = await body(req);
     return send(res, 202, await startProof(String(b.decisionId)));
   }
+  // A job carries the move it proves, so a page opened later can say which.
+  const withMove = (job: Job | undefined) =>
+    job && { ...job, move: decisions().find((d) => d.id === job.decisionId)?.approved ?? null };
   const jobMatch = p.match(/^\/api\/jobs\/([\w-]+)$/);
   if (m === "GET" && jobMatch) {
     const job = jobs.get(jobMatch[1]);
-    return job ? send(res, 200, job) : send(res, 404, { error: "No such job" });
+    return job ? send(res, 200, withMove(job)) : send(res, 404, { error: "No such job" });
   }
   if (m === "GET" && p === "/api/jobs") {
-    return send(res, 200, activeJob() ?? [...jobs.values()].filter((j) => j.stage === "ready").at(-1) ?? null);
+    return send(res, 200, withMove(activeJob() ?? [...jobs.values()].filter((j) => j.stage === "ready").at(-1)) ?? null);
   }
 
   // Submit a ready proof, signed by the operator key or prepared for a wallet.
@@ -411,6 +458,7 @@ async function route(req: IncomingMessage, res: ServerResponse) {
     const hash = await submitSigned(tx.toXDR());
     job.stage = "submitted";
     job.txHash = hash;
+    saveJobs();
     record({ id: job.decisionId, txHash: hash });
     return send(res, 200, { hash });
   }
@@ -441,6 +489,7 @@ async function route(req: IncomingMessage, res: ServerResponse) {
       const job = jobs.get(b.jobId)!;
       job.stage = "submitted";
       job.txHash = hash;
+      saveJobs();
       record({ id: job.decisionId, txHash: hash });
     }
     return send(res, 200, { hash });

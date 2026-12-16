@@ -78,6 +78,12 @@ const repo = () =>
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 async function proveGithub(input: unknown, progress: ProveProgress): Promise<Proof> {
+  const runId = await dispatchGithub(input, progress);
+  return awaitGithubRun(runId, progress);
+}
+
+/** Start the prove workflow with `input`; returns the run id once GitHub lists it. */
+export async function dispatchGithub(input: unknown, progress: ProveProgress = () => {}): Promise<string> {
   const r = repo();
   const ref = process.env.KEEL_GITHUB_REF ?? "main";
   const job = `keel-${Date.now().toString(36)}`;
@@ -92,33 +98,39 @@ async function proveGithub(input: unknown, progress: ProveProgress): Promise<Pro
   ]);
 
   // The run's title carries the job id (see run-name in prove.yml).
-  let runId: string | undefined;
-  for (let i = 0; i < 40 && !runId; i++) {
+  for (let i = 0; i < 40; i++) {
     await sleep(3000);
     const { stdout } = await run("gh", [
       "run", "list", "--repo", r, "--workflow", "prove.yml", "--limit", "20",
       "--json", "databaseId,displayTitle",
     ]);
-    runId = (JSON.parse(stdout) as { databaseId: number; displayTitle: string }[])
+    const id = (JSON.parse(stdout) as { databaseId: number; displayTitle: string }[])
       .find((x) => x.displayTitle.includes(job))?.databaseId.toString();
+    if (id) return id;
   }
-  if (!runId) throw new Error(`could not find the GitHub run for ${job}`);
+  throw new Error(`could not find the GitHub run for ${job}`);
+}
+
+/** Wait for a prove run to finish, download its proof and check its image ID. */
+export async function awaitGithubRun(runId: string, progress: ProveProgress = () => {}): Promise<Proof> {
+  const r = repo();
   const url = `https://github.com/${r}/actions/runs/${runId}`;
-  progress("proving", { backend: "github", url });
+  progress("proving", { backend: "github", url, runId });
 
   for (;;) {
-    await sleep(15_000);
     const { stdout } = await run("gh", ["run", "view", runId, "--repo", r, "--json", "status,conclusion"]);
     const st = JSON.parse(stdout) as { status: string; conclusion: string };
-    if (st.status !== "completed") continue;
-    if (st.conclusion !== "success") throw new Error(`GitHub prover run ${st.conclusion}: ${url}`);
-    break;
+    if (st.status === "completed") {
+      if (st.conclusion !== "success") throw new Error(`GitHub prover run ${st.conclusion}: ${url}`);
+      break;
+    }
+    await sleep(15_000);
   }
 
-  progress("downloading", { url });
+  progress("downloading", { url, runId });
   const dir = mkdtempSync(join(tmpdir(), "keel-proof-"));
   await run("gh", ["run", "download", runId, "--repo", r, "-n", "keel-proof", "-D", dir]);
   const proof: Proof & { image_id: string } = JSON.parse(readFileSync(join(dir, "keel.proof.json"), "utf8"));
   if (proof.image_id !== deployment.image_id) throw new Error(`proof image ID ${proof.image_id} is not the vault's`);
-  return { ...proof, url } as Proof;
+  return proof;
 }

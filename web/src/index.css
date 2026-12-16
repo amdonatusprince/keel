@@ -2,78 +2,82 @@
 
 @custom-variant dark (&:where(.dark, .dark *));
 
-/* Keel brand: navy hull, brass keel, ivory paper. See brand.md. */
+/*
+ * Keel tokens, named by job. Cool neutrals; navy is the logo's hull and the
+ * ink; brass is the logo's keel fin and appears only where the "proof" idea
+ * does (the seal mark, the risk limit). Contrast ratios, computed:
+ *   light  text 16.8  text-2 10.0  muted 6.1 (on surface) / 5.6 (on bg)
+ *          ok 5.6  bad 6.0  brass mark 3.8 on the risk track
+ *   dark   text 14.9  text-2 10.8  muted 6.7 (on surface) / 7.2 (on bg)
+ *          ok 7.9  bad 7.0  brass mark 6.0 on the risk track
+ * See brand.md.
+ */
 :root {
-  --bg: #f6f3ec;
+  --bg: #f3f5f8;
   --surface: #ffffff;
-  --surface-2: #fbf9f4;
-  --ink: #0f1e30;
-  --ink-2: #33415a;
-  --muted: #5a6577;
-  --line: #e3ddd0;
-  --line-strong: #cfc6b4;
-  --brass: #c8963e;
-  --brass-ink: #855c17; /* brass for text: 5.3:1 on ivory */
-  --brass-soft: #f3e7cf;
+  --surface-2: #f7f9fb;
+  --text: #0f1e30;
+  --text-2: #34435a;
+  --muted: #56637a;
+  --line: #dce2ea;
+  --line-strong: #8996a8;
+  --accent: #94671a;
   --navy: #0f1e30;
-  --slate: #8b97a8;
-  --ok: #1d7a4b;
-  --ok-soft: #e1f1e7;
+  --slate: #b9c3d0;
+  --ok: #16764a;
+  --ok-soft: #e3f2ea;
   --bad: #b3362b;
-  --bad-soft: #f8e3df;
-  --focus: #c8963e;
-  --shadow: 0 1px 2px rgb(15 30 48 / 0.05), 0 8px 24px -12px rgb(15 30 48 / 0.12);
+  --bad-soft: #fbe7e4;
+  --selection: #d6e2f0;
 }
 
 .dark {
-  --bg: #0a1320;
-  --surface: #0f1b2b;
-  --surface-2: #132235;
-  --ink: #eee9df;
-  --ink-2: #c6cdd8;
-  --muted: #95a2b5;
-  --line: #1f3047;
-  --line-strong: #2c4260;
-  --brass: #d4a24c;
-  --brass-ink: #e2b866;
-  --brass-soft: #2a2416;
-  --navy: #eee9df;
-  --slate: #4f6582;
+  --bg: #0a1220;
+  --surface: #0f1a2a;
+  --surface-2: #142238;
+  --text: #e8edf4;
+  --text-2: #c2ccda;
+  --muted: #93a1b6;
+  --line: #1e2d44;
+  --line-strong: #5a6e8c;
+  --accent: #d4a24c;
+  --navy: #e8edf4;
+  --slate: #34465f;
   --ok: #4cc38a;
-  --ok-soft: #10291f;
-  --bad: #f07a6e;
-  --bad-soft: #2f1716;
-  --focus: #e2b866;
-  --shadow: 0 1px 2px rgb(0 0 0 / 0.3), 0 12px 32px -16px rgb(0 0 0 / 0.6);
+  --ok-soft: #0f2a20;
+  --bad: #f2857a;
+  --bad-soft: #331b1a;
+  --selection: #26406a;
 }
 
 @theme inline {
   --color-bg: var(--bg);
   --color-surface: var(--surface);
   --color-surface-2: var(--surface-2);
-  --color-ink: var(--ink);
-  --color-ink-2: var(--ink-2);
+  --color-ink: var(--text);
+  --color-ink-2: var(--text-2);
   --color-muted: var(--muted);
   --color-line: var(--line);
   --color-line-strong: var(--line-strong);
-  --color-brass: var(--brass);
-  --color-brass-ink: var(--brass-ink);
-  --color-brass-soft: var(--brass-soft);
+  --color-brass: var(--accent);
   --color-navy: var(--navy);
   --color-slate: var(--slate);
   --color-ok: var(--ok);
   --color-ok-soft: var(--ok-soft);
   --color-bad: var(--bad);
   --color-bad-soft: var(--bad-soft);
-  --font-sans: "Inter Variable", ui-sans-serif, system-ui, sans-serif;
-  --font-display: "Fraunces Variable", ui-serif, Georgia, serif;
-  --font-mono: "JetBrains Mono Variable", ui-monospace, monospace;
-  --shadow-card: var(--shadow);
+  /* IBM Plex: drawn for engineering and finance work. Its cut joints echo the
+     logo's angles, and Plex Mono makes amounts and hashes read like a ledger. */
+  --font-sans: "IBM Plex Sans Variable", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, monospace;
+  --radius-sm: 8px;
+  --radius-md: 12px;
+  --radius-lg: 20px;
 }
 
 html {
   background: var(--bg);
-  color: var(--ink);
+  color: var(--text);
   color-scheme: light;
   scroll-behavior: smooth;
   scroll-padding-top: 5rem;
@@ -83,56 +87,62 @@ html.dark {
 }
 body {
   font-family: var(--font-sans);
+  font-size: 1rem;
+  line-height: 1.5;
   -webkit-font-smoothing: antialiased;
-  font-feature-settings: "cv11", "ss01";
+}
+h1,
+h2,
+h3 {
+  text-wrap: balance;
+}
+p {
+  text-wrap: pretty;
 }
 .num {
   font-variant-numeric: tabular-nums;
 }
 :focus-visible {
-  outline: 2px solid var(--focus);
+  outline: 2px solid var(--text);
   outline-offset: 2px;
-  border-radius: 6px;
 }
 ::selection {
-  background: var(--brass-soft);
+  background: var(--selection);
+}
+button:not(:disabled),
+a[href],
+select:not(:disabled),
+label:has(input:not(:disabled)) {
+  cursor: pointer;
+}
+button:disabled,
+select:disabled,
+input:disabled {
+  cursor: not-allowed;
 }
 
-/* Waterline: the hairline the hero sits on, with the keel below it. */
-.waterline {
-  background-image: linear-gradient(90deg, transparent, var(--line-strong) 12%, var(--line-strong) 88%, transparent);
-  height: 1px;
+/*
+ * The one highlight idea: a proof is a seal, so a highlighted phrase is set in
+ * the ledger face and underscored by the keel's brass line, like a signature.
+ */
+.seal {
+  font-family: var(--font-mono);
+  font-weight: 500;
+  letter-spacing: -0.02em;
+  text-decoration: underline;
+  text-decoration-color: var(--accent);
+  text-decoration-thickness: 0.09em;
+  text-underline-offset: 0.16em;
 }
 
 @media (prefers-reduced-motion: no-preference) {
   .rise {
     animation: rise 250ms cubic-bezier(0, 0, 0.2, 1) both;
   }
-  .pulse-dot {
-    animation: pulse 2s ease-in-out infinite;
-  }
-  .shimmer {
-    background: linear-gradient(90deg, var(--surface-2) 0%, var(--line) 50%, var(--surface-2) 100%);
-    background-size: 200% 100%;
-    animation: shimmer 1.4s ease-in-out infinite;
-  }
-}
-.shimmer {
-  background-color: var(--surface-2);
 }
 @keyframes rise {
   from {
     opacity: 0;
-    transform: translateY(4px);
-  }
-}
-@keyframes pulse {
-  50% {
-    opacity: 0.35;
-  }
-}
-@keyframes shimmer {
-  to {
-    background-position: -200% 0;
+    transform: translateY(8px);
   }
 }

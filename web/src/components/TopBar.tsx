@@ -35,33 +35,33 @@ export function TopBar({ wallet, isAdmin, live }: Props) {
             <a
               key={href}
               href={href}
-              className="rounded-md px-3 py-2 text-sm text-ink-2 transition-colors duration-100 hover:bg-surface-2 hover:text-ink"
+              className="inline-flex min-h-11 items-center rounded-lg px-3 text-[15px] text-ink-2 transition-colors duration-150 hover:bg-surface-2 hover:text-ink"
             >
               {label}
             </a>
           ))}
         </nav>
         <div className="ml-auto flex items-center gap-2">
-          <span className="hidden items-center gap-2 rounded-full border border-line bg-surface px-3 py-1 text-xs text-ink-2 sm:inline-flex">
-            <span className={`size-1.5 rounded-full ${live ? "pulse-dot bg-ok" : "bg-slate"}`} aria-hidden="true" />
-            Testnet {live ? "· live" : ""}
+          <span className="hidden items-center gap-2 text-sm text-ink-2 sm:inline-flex">
+            <span className={`size-2 rounded-full ${live ? "bg-ok" : "bg-line-strong"}`} aria-hidden="true" />
+            {live ? "Live on testnet" : "Connecting to testnet"}
           </span>
           <button
             type="button"
             onClick={() => setDark((d) => !d)}
-            className="inline-flex size-10 items-center justify-center rounded-lg text-ink-2 transition-colors duration-100 hover:bg-surface-2 hover:text-ink"
+            className="inline-flex size-11 items-center justify-center rounded-lg text-ink-2 transition-colors duration-150 hover:bg-surface-2 hover:text-ink"
             aria-label={dark ? "Switch to light theme" : "Switch to dark theme"}
           >
             {dark ? <Sun className="size-[18px]" aria-hidden="true" /> : <Moon className="size-[18px]" aria-hidden="true" />}
           </button>
           {wallet.address ? (
             <div className="flex items-center gap-1 rounded-lg border border-line bg-surface pl-3">
-              <span className="font-mono text-xs text-ink-2">{short(wallet.address)}</span>
-              {isAdmin && <span className="rounded bg-brass-soft px-1.5 py-0.5 text-[11px] font-semibold text-brass-ink">Admin</span>}
+              <span className="font-mono text-[13px] text-ink-2">{short(wallet.address)}</span>
+              {isAdmin && <span className="text-[13px] font-semibold text-ink">Admin</span>}
               <button
                 type="button"
                 onClick={wallet.disconnect}
-                className="inline-flex size-10 items-center justify-center rounded-lg text-muted transition-colors duration-100 hover:text-ink"
+                className="inline-flex size-11 items-center justify-center rounded-lg text-muted transition-colors duration-150 hover:text-ink"
                 aria-label="Disconnect wallet"
               >
                 <LogOut className="size-4" aria-hidden="true" />

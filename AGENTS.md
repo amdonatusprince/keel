@@ -7,7 +7,9 @@
 - RISC Zero 3.2 (`curl -L https://risczero.com/install | bash`, then `rzup install`)
 - Docker, for Groth16 wrapping. RISC Zero's Groth16 prover image is x86_64; on
   Apple Silicon it runs under Docker's emulation (slow) or use an x86 machine.
-- Node 22.12+ and pnpm, for `agent/`
+- Node 22.12+ and pnpm, for `agent/` and `web/`
+- GitHub CLI (`gh auth login`) if you prove on GitHub's x86 runners (the
+  default on macOS; see "Proving" below)
 - For `agent/src/agent.ts` only, credentials for one model provider:
 
   | `--provider` | Credentials | Default model (`--model` to change) |
@@ -25,6 +27,7 @@
 cargo test                                  # vault (15) + hold adapter (1)
 (cd prover && cargo test -p keel-core)      # risk engine (7)
 (cd agent && pnpm install && pnpm typecheck)
+(cd web && pnpm install && pnpm build)      # web app: typecheck + production build
 ```
 
 The contract and risk-engine suites share hash vectors: if both pass, the
@@ -42,7 +45,46 @@ scripts/build-verifier.sh                               # Groth16 verifier wasm
 `prover/target/release/keel-prove selector`. If RISC Zero is upgraded, run
 `keel-prove verifier-params > verifier/parameters.json` and rebuild.
 
-## Use the live testnet vault
+## Run the web app (no terminal needed by its users)
+
+```bash
+cp agent/.env.example agent/.env      # add at least one model key, e.g. GEMINI_API_KEY
+(cd web && pnpm install && pnpm build)
+(cd agent && pnpm install && pnpm start)   # http://localhost:8787
+```
+
+One process serves the app and its API. Users then run the treasurer, generate
+proofs and submit moves from the browser. For development, run
+`cd agent && pnpm server` and `cd web && pnpm dev` (http://localhost:5173,
+proxies `/api` to 8787).
+
+Server settings (environment or `.env`):
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `PORT` | `8787` | HTTP port |
+| `KEEL_OPERATOR` | `keel-agent` | Stellar CLI identity that pays for submitted moves and price snapshots. Needs only XLM for fees: the proof is the authorisation |
+| `KEEL_PROVER` | `local` on x86_64 Linux, else `github` | Where Groth16 proofs are made |
+| `KEEL_GITHUB_REPO` / `KEEL_GITHUB_REF` | this repo / `main` | Where the `prove` workflow runs |
+
+Admin actions (pause, risk limit) are built by the server and signed in the
+admin's Freighter wallet; the server never holds the admin key.
+
+## Proving
+
+RISC Zero's Groth16 wrapper is an x86_64 Docker image. With `KEEL_PROVER=github`
+the server (or `node src/agent.ts --execute`) dispatches
+`.github/workflows/prove.yml` with the prover input, waits for it (about 7 to
+10 minutes on a standard runner), downloads the proof and checks its image ID.
+The workflow proves with the committed guest binary `prover/guest-elf/keel_guest.bin`,
+so the image ID always matches the deployed vault. On an x86_64 Linux machine
+with Docker, `KEEL_PROVER=local` proves in place.
+
+If you change the guest, rebuild it, copy
+`prover/target/riscv-guest/keel-methods/keel_guest/riscv32im-risc0-zkvm-elf/release/keel_guest.bin`
+to `prover/guest-elf/`, and update the vault's image ID with `set_image_id`.
+
+## Use the live testnet vault from the command line
 
 Addresses are in `deployments/testnet.json`. Each step reads live state.
 
@@ -52,8 +94,9 @@ cd agent
 node src/build-input.ts --target 1 --amount 1000000000000 --out ../prover/input.json
 # 2. Risk check only (fast, no proof)
 ../prover/target/release/keel-prove check ../prover/input.json
-# 3. Prove (Groth16, for on-chain use)
-../prover/target/release/keel-prove prove ../prover/input.json ../prover/move.proof.json --groth16
+# 3. Prove (Groth16, for on-chain use; x86_64 only, see "Proving")
+../prover/target/release/keel-prove prove ../prover/input.json ../prover/move.proof.json --groth16 \
+  --elf ../prover/guest-elf/keel_guest.bin --expect-image-id "$(jq -r .image_id ../deployments/testnet.json)"
 # 4. Submit with any funded key: the proof is the authorisation
 stellar keys generate keel-agent --network testnet --fund
 node src/execute.ts ../prover/move.proof.json --as keel-agent
