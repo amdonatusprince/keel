@@ -211,21 +211,32 @@ impl Treasury {
         let oracle = Self::oracle(&env);
         let assets = Self::assets(&env);
 
-        // history[a] is newest-first, as SEP-40 returns it.
+        // history[a] is newest-first, as SEP-40 returns it. Reflector returns
+        // up to `records + 1` entries; use every round all assets share.
         let mut history: Vec<Vec<PriceData>> = Vec::new(&env);
+        let mut rounds = u32::MAX;
         for asset in assets.iter() {
             let h = oracle
                 .prices(&asset, &records)
                 .unwrap_or_else(|| panic_with_error!(&env, Error::NoPrice));
-            if h.len() != records {
+            if h.len() < records {
                 panic_with_error!(&env, Error::NoPrice);
             }
             Self::check_fresh(&env, &h.get(0).unwrap(), now, policy.max_price_age_secs);
+            rounds = rounds.min(h.len());
             history.push_back(h);
+        }
+        // Rounds must line up across assets, or the "same moment" assumption
+        // behind portfolio returns breaks.
+        for r in 0..rounds {
+            let ts = history.get(0).unwrap().get(r).unwrap().timestamp;
+            if history.iter().any(|h| h.get(r).unwrap().timestamp != ts) {
+                panic_with_error!(&env, Error::StalePrice);
+            }
         }
 
         let mut head = Self::head(env.clone());
-        for (i, r) in (0..records).rev().enumerate() {
+        for (i, r) in (0..rounds).rev().enumerate() {
             let mut round: Vec<PriceData> = Vec::new(&env);
             for h in history.iter() {
                 let p = h.get(r).unwrap();

@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["contracts/treasury"]
+members = ["contracts/treasury", "contracts/hold-adapter"]
 
 [workspace.dependencies]
 soroban-sdk = "30.0.0"

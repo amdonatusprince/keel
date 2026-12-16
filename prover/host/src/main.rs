@@ -7,6 +7,9 @@
 //! keel-prove prove <input.json> <out.json>    prove (STARK; fast, for development)
 //! keel-prove prove <input.json> <out.json> --groth16
 //!                                             prove and wrap in Groth16 for on-chain use
+//!   [--elf <guest.bin>] [--expect-image-id <hex>]
+//!                                             prove a pinned guest binary, and refuse to
+//!                                             start if its image ID is not the vault's
 //! ```
 //!
 //! `input.json` is a serialized `keel_core::Input`, normally written by the
@@ -35,9 +38,42 @@ struct ProofOut {
     prove_seconds: f64,
 }
 
-fn image_id_bytes() -> [u8; 32] {
-    let d: R0Digest = KEEL_GUEST_ID.into();
-    d.as_bytes().try_into().unwrap()
+/// The guest program to prove: the one compiled into this binary, or a pinned
+/// ELF given with `--elf <path>`. Proving with a pinned ELF guarantees the
+/// image ID the vault was deployed with, whatever machine runs the prover.
+struct Guest {
+    elf: Vec<u8>,
+    id: R0Digest,
+}
+
+fn guest(args: &[String]) -> Result<Guest> {
+    match args.iter().position(|a| a == "--elf") {
+        Some(i) => {
+            let path = args.get(i + 1).context("--elf needs a path")?;
+            let elf = fs::read(path).with_context(|| format!("reading {path}"))?;
+            let id = risc0_zkvm::compute_image_id(&elf)?;
+            Ok(Guest { elf, id })
+        }
+        None => Ok(Guest { elf: KEEL_GUEST_ELF.to_vec(), id: KEEL_GUEST_ID.into() }),
+    }
+}
+
+impl Guest {
+    fn id_bytes(&self) -> [u8; 32] {
+        self.id.as_bytes().try_into().unwrap()
+    }
+
+    /// Fail before spending minutes on a proof the vault would reject.
+    fn check_expected(&self, args: &[String]) -> Result<()> {
+        if let Some(i) = args.iter().position(|a| a == "--expect-image-id") {
+            let want = args.get(i + 1).context("--expect-image-id needs a hex id")?;
+            let got = hex::encode(self.id_bytes());
+            if &got != want {
+                bail!("guest image ID {got} != expected {want}; the vault would reject this proof");
+            }
+        }
+        Ok(())
+    }
 }
 
 fn read_input(path: &str) -> Result<Input> {
@@ -49,11 +85,55 @@ fn var_of(journal: &[u8]) -> u32 {
     u32::from_be_bytes(journal[96..100].try_into().unwrap())
 }
 
+/// The `parameters.json` the Nethermind Groth16 verifier must be built with to
+/// accept proofs from this RISC Zero version. Build the verifier with it and
+/// check its printed SELECTOR equals `keel-prove selector`.
+fn verifier_params() -> Result<String> {
+    use ark_bn254::{Bn254, G1Affine, G2Affine};
+    use ark_ec::AffineRepr;
+    use ark_serialize::CanonicalDeserialize;
+    use serde_json::{json, Value};
+
+    let p = risc0_zkvm::Groth16ReceiptVerifierParameters::default();
+    let bytes: Vec<u8> = serde_json::from_value(serde_json::to_value(&p.verifying_key)?)?;
+    let vk = ark_groth16::VerifyingKey::<Bn254>::deserialize_compressed(&bytes[..])
+        .or_else(|_| ark_groth16::VerifyingKey::<Bn254>::deserialize_uncompressed(&bytes[..]))
+        .with_context(|| format!("decoding RISC Zero verifying key ({} bytes)", bytes.len()))?;
+
+    let g1 = |pt: &G1Affine| -> Value {
+        let (x, y) = pt.xy().unwrap();
+        json!({ "x": x.to_string(), "y": y.to_string() })
+    };
+    // The verifier's build.rs reads x1/y1 as the imaginary parts (c1) and
+    // x2/y2 as the real parts (c0).
+    let g2 = |pt: &G2Affine| -> Value {
+        let (x, y) = pt.xy().unwrap();
+        json!({
+            "x1": x.c1.to_string(), "x2": x.c0.to_string(),
+            "y1": y.c1.to_string(), "y2": y.c0.to_string(),
+        })
+    };
+    let out = json!({
+        "version": "3.2.0",
+        "control_root": hex::encode(p.control_root.as_bytes()),
+        // The verifier's build.rs reverses this field, so store it reversed.
+        "bn254_control_id": hex::encode(p.bn254_control_id.as_bytes().iter().rev().copied().collect::<Vec<u8>>()),
+        "verification_key": {
+            "alpha": g1(&vk.alpha_g1),
+            "beta": g2(&vk.beta_g2),
+            "gamma": g2(&vk.gamma_g2),
+            "delta": g2(&vk.delta_g2),
+            "IC": vk.gamma_abc_g1.iter().map(g1).collect::<Vec<_>>(),
+        }
+    });
+    Ok(serde_json::to_string_pretty(&out)?)
+}
+
 fn main() -> Result<()> {
     let args: Vec<String> = env::args().skip(1).collect();
     match args.first().map(String::as_str) {
         Some("image-id") => {
-            println!("{}", hex::encode(image_id_bytes()));
+            println!("{}", hex::encode(guest(&args)?.id_bytes()));
         }
         Some("selector") => {
             // Must equal the on-chain Groth16 verifier's `selector()`, or the
@@ -61,6 +141,23 @@ fn main() -> Result<()> {
             use risc0_zkvm::{sha::Digestible, Groth16ReceiptVerifierParameters};
             let d = Groth16ReceiptVerifierParameters::default().digest();
             println!("{}", hex::encode(&d.as_bytes()[..4]));
+        }
+        Some("params") => {
+            // Values for the on-chain verifier's parameters.json.
+            use risc0_zkvm::sha::Digestible;
+            let p = risc0_zkvm::Groth16ReceiptVerifierParameters::default();
+            println!(
+                "{{\"control_root\":\"{}\",\"bn254_control_id\":\"{}\",\"vk_digest\":\"{}\"}}",
+                hex::encode(p.control_root.as_bytes()),
+                hex::encode(p.bn254_control_id.as_bytes()),
+                hex::encode(p.verifying_key.digest().as_bytes())
+            );
+            if args.iter().any(|a| a == "--vk") {
+                println!("{}", serde_json::to_string_pretty(&p.verifying_key)?);
+            }
+        }
+        Some("verifier-params") => {
+            println!("{}", verifier_params()?);
         }
         Some("check") => {
             let input = read_input(args.get(1).context("usage: check <input.json>")?)?;
@@ -82,6 +179,8 @@ fn main() -> Result<()> {
                 _ => bail!("usage: prove <input.json> <out.json> [--groth16]"),
             };
             let groth16 = args.iter().any(|a| a == "--groth16");
+            let g = guest(&args)?;
+            g.check_expected(&args)?;
             let input = read_input(inp)?;
 
             // Fail fast with a readable reason instead of a guest panic.
@@ -92,10 +191,10 @@ fn main() -> Result<()> {
             let exec_env = ExecutorEnv::builder().write(&input)?.build()?;
             let opts = if groth16 { ProverOpts::groth16() } else { ProverOpts::succinct() };
             let t = Instant::now();
-            let info = default_prover().prove_with_opts(exec_env, KEEL_GUEST_ELF, &opts)?;
+            let info = default_prover().prove_with_opts(exec_env, &g.elf, &opts)?;
             let secs = t.elapsed().as_secs_f64();
             let receipt = info.receipt;
-            receipt.verify(KEEL_GUEST_ID).context("receipt failed local verification")?;
+            receipt.verify(g.id).context("receipt failed local verification")?;
 
             let journal = receipt.journal.bytes.clone();
             if journal.len() != keel_core::JOURNAL_LEN {
@@ -114,7 +213,7 @@ fn main() -> Result<()> {
             };
 
             let res = ProofOut {
-                image_id: hex::encode(image_id_bytes()),
+                image_id: hex::encode(g.id_bytes()),
                 journal_digest: hex::encode(Sha256::digest(&journal)),
                 journal: hex::encode(&journal),
                 target: input.target,

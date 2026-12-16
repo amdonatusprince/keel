@@ -1,0 +1,28 @@
+{
+  "network": "testnet",
+  "rpc": "https://soroban-testnet.stellar.org",
+  "admin": "GA3QXQ6AYYLPYI32ASUO56646CWZAGVDUXJMREWSFWPLIWT7V5FN6G5Q",
+  "token": "CA3G6JZILGCU5WOE2OO267WIWF4SH653U3CV5D4TFSWW4ZD45VKK3Q6Z",
+  "oracle": "CCYOZJCOPG34LLQQ7N24YXBM7LL62R7ONMZ3G6WZAAYPB5OYKOMJRN63",
+  "verifier": "CBZOGM7KYSSPZFLM3BX2OQMERQOJIVWLNWJK6V2ZBEJ6KY5R6BXQAZYX",
+  "selector": "2f34b762",
+  "image_id": "7d01ce7ad518e3d1599a04413da5f813d24e80f5e5b56b08d202743cc9d1d2f4",
+  "vault": "CAAZPE7ILLGIMNQONDTT2KMQV5FDPQCPBH43XAW67RYIIGC4KSNVELTH",
+  "targets": [
+    {
+      "addr": "CA2TMNASDLJKPXAEVHR4ERHH5RDZZLHDUZJVXX3E7TB6VCE3PWZT3LQA",
+      "asset": 0,
+      "label": "USDC lending (hold adapter)"
+    },
+    {
+      "addr": "CCKACSHXCZK42OJDRKQQKITCVG4SUEKBUZG62PYPRLLPBI5VY5HGXRYY",
+      "asset": 1,
+      "label": "XLM strategy (hold adapter)"
+    }
+  ],
+  "assets": [
+    "USDC",
+    "XLM"
+  ],
+  "start_ledger": 6286900
+}

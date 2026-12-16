@@ -1,0 +1,66 @@
+# Generate a Groth16 proof for a Keel move on an x86_64 runner.
+#
+# RISC Zero's Groth16 step needs x86_64, so this is how Keel proves from an
+# Apple Silicon laptop, and a template for a production prover. The prover is
+# not trusted: the vault verifies every proof against its own on-chain state.
+#
+# Runs on pushes to prove/** branches, or manually with a chosen input file.
+# Download the result with:  gh run download <run-id> -n keel-proof
+name: prove
+
+on:
+  push:
+    branches: ["prove/**"]
+  workflow_dispatch:
+    inputs:
+      input:
+        description: Prover input JSON (written by agent/src/build-input.ts)
+        default: prover/fixtures/live-xlm-10pct.json
+
+permissions:
+  contents: read
+
+jobs:
+  groth16:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      INPUT: ${{ inputs.input || 'prover/fixtures/live-xlm-10pct.json' }}
+      # Prove with the committed guest binary instead of recompiling it, so the
+      # image ID is exactly the one the vault was deployed with.
+      RISC0_SKIP_BUILD: "1"
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: prover
+
+      - name: Install RISC Zero 3.2
+        run: |
+          curl -sSL https://risczero.com/install | bash
+          echo "$HOME/.risc0/bin" >> "$GITHUB_PATH"
+          export PATH="$PATH:$HOME/.risc0/bin"
+          rzup install r0vm 3.2.0
+          rzup install risc0-groth16 || echo "risc0-groth16 component unavailable; falling back to Docker"
+          rzup show
+
+      - name: Build keel-prove
+        working-directory: prover
+        run: cargo build --release -p keel-host
+
+      - name: Machine
+        run: nproc && free -g
+
+      - name: Prove (Groth16)
+        run: |
+          EXPECT=$(jq -r .image_id deployments/testnet.json)
+          prover/target/release/keel-prove image-id --elf prover/guest-elf/keel_guest.bin
+          prover/target/release/keel-prove prove "$INPUT" keel.proof.json --groth16 \
+            --elf prover/guest-elf/keel_guest.bin --expect-image-id "$EXPECT"
+          jq '{kind, target, amount, var_bps, max_var_bps, image_id, prove_seconds, seal_bytes: (.seal | length / 2)}' keel.proof.json
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: keel-proof
+          path: keel.proof.json

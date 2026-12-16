@@ -1136,6 +1136,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "keel-hold-adapter"
+version = "0.1.0"
+dependencies = [
+ "soroban-sdk",
+]
+
+[[package]]
 name = "keel-treasury"
 version = "0.1.0"
 dependencies = [

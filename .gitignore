@@ -1,4 +1,8 @@
-target/
+*.proof.json
+.DS_Store
 .env
 .stellar/
-.DS_Store
+deployments/deploy.log
+node_modules/
+target/
+verifier/.upstream/

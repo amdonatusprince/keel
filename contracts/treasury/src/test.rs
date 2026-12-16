@@ -28,7 +28,8 @@ impl MockOracle {
     pub fn prices(env: Env, asset: OracleAsset, records: u32) -> Option<Vec<PriceData>> {
         let last: PriceData = env.storage().instance().get(&asset)?;
         let mut v = Vec::new(&env);
-        for i in 0..records {
+        // Like Reflector on testnet: one more record than asked for.
+        for i in 0..=records {
             v.push_back(PriceData {
                 price: last.price - i as i128,
                 timestamp: last.timestamp - 300 * i as u64,
@@ -335,13 +336,14 @@ fn cross_check_vectors_with_prover() {
 fn backfill_matches_replaying_rounds_one_by_one() {
     let fx = setup();
     fx.prices(10_000_000, 1_200_000);
+    // Mock returns records + 1 rounds, like Reflector; all are used.
     let head = fx.vault.backfill(&3);
-    assert_eq!(fx.vault.snapshot_seq(), 3);
+    assert_eq!(fx.vault.snapshot_seq(), 4);
 
     // Recompute the chain by hand, oldest round first.
     let now = fx.env.ledger().timestamp();
     let mut h = [0u8; 32];
-    for i in (0..3u64).rev() {
+    for i in (0..4u64).rev() {
         let mut b = Bytes::from_array(&fx.env, &h);
         for base in [10_000_000i128, 1_200_000] {
             b.extend_from_array(&(base - i as i128).to_be_bytes());

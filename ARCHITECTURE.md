@@ -60,13 +60,32 @@ the agent and not the prover.
 
 | Part | Path | Status |
 |---|---|---|
-| Vault contract | `contracts/treasury` | Written, unit-tested with a mock verifier |
-| Risk engine (pure Rust) | `prover/core` | Written, unit-tested natively |
-| zkVM guest | `prover/guest` | Written, not yet built (needs RISC Zero toolchain) |
-| Prover host | `prover/host` | TODO |
-| Agent | `agent/` | TODO |
-| Target adapters | `contracts/adapters` | TODO (Blend first, then CCTP) |
-| Dashboard | `web/` | TODO |
+| Vault contract | `contracts/treasury` | Done, tested, on testnet |
+| Hold adapter (placeholder target) | `contracts/hold-adapter` | Done, tested, on testnet |
+| Risk engine (pure Rust) | `prover/core` | Done, tested |
+| zkVM guest | `prover/methods/guest` | Done, real STARK proofs |
+| Prover CLI | `prover/host` (`keel-prove`) | Done |
+| Groth16 verifier for RISC Zero 3.2 | `verifier/` + `scripts/build-verifier.sh` | Built and deployed, selector matches |
+| Chain reader, executor, Claude agent | `agent/` | Done; Claude agent not yet run live |
+| Real Blend / DeFindex / CCTP adapters | | TODO |
+| Dashboard | | TODO |
+
+## Seeding history: `backfill`
+
+A new vault has no history, and the engine needs at least 20 returns. Waiting
+for 21 snapshots at Reflector's 5-minute resolution takes almost two hours.
+`backfill(records)` instead reads the oracle's own on-chain history (SEP-40
+`prices`), checks that rounds line up across assets, and folds them into the
+chain oldest-first, exactly as repeated `snapshot()` calls would. It works only
+once, before the first snapshot, and is permissionless: the data comes from the
+oracle, not the caller. Reflector on testnet serves at most 20 records per call
+and returns one extra, so `backfill(20)` yields 21 rounds.
+
+## Units
+
+VaR is per snapshot period (5 minutes on the testnet feed), in bps of total
+nominal value. On real USDC/XLM data, 10% of the book in XLM gives about 2 bps
+and 25% about 5 bps, so the testnet policy limit is 3 bps per period.
 
 ## The journal
 
@@ -88,13 +107,13 @@ verifier whether the seal proves the guest image produced exactly that digest.
 
 ## Demo script (what judges see)
 
-1. Human creates the vault and sets a policy: three targets, max 25% per move,
-   max 1-period VaR of 2%.
-2. Keeper calls `snapshot()` repeatedly to build price history.
-3. **Good move.** Agent proposes moving 20% into a USDC lending pool. The proof
+1. Human creates the vault and sets a policy: two targets, max 25% per move,
+   max VaR of 3 bps per 5-minute period.
+2. `backfill()` seeds 21 rounds of real Reflector history.
+3. **Good move.** Agent proposes moving 10% into the XLM strategy (VaR 2 bps). The proof
    verifies and the funds move.
-4. **Reckless move.** A prompt-injected agent proposes going heavy on a volatile
-   asset. The guest computes a VaR above 2% and panics, so no proof can exist.
+4. **Reckless move.** A prompt-injected agent proposes 25% in XLM. The engine
+   computes 5 bps, above the 3 bps limit, so no proof can exist.
 5. **Lying agent.** The agent submits the reckless move with a faked
    `var_bps = 100`. The contract's journal digest does not match any real
    proof, so the verifier rejects it.
@@ -105,4 +124,6 @@ verifier whether the seal proves the guest image produced exactly that digest.
   full risk model.
 - Only allocations out of the idle balance are implemented. Recalling funds
   from a target needs the adapters.
+- RPC keeps events for a limited window; a long-lived vault needs an indexer
+  (or periodic checkpoints) to rebuild its full history.
 - Smart-account and verifier libraries on Stellar are unaudited. Testnet only.
