@@ -1,0 +1,11 @@
+[package]
+name = "keel_guest"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[workspace]
+
+[dependencies]
+keel-core = { path = "../../core" }
+risc0-zkvm = { version = "^3.2.0", default-features = false, features = ["std"] }

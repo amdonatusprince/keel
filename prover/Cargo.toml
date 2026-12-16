@@ -1,0 +1,13 @@
+# Off-chain prover workspace. Kept apart from the contract workspace so
+# `stellar contract build` never touches the heavy RISC Zero host crates.
+[workspace]
+resolver = "2"
+members = ["core", "methods", "host"]
+
+# Always optimize; building and running the guest takes much longer without it.
+[profile.dev]
+opt-level = 3
+
+[profile.release]
+debug = 1
+lto = true
