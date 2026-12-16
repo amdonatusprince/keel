@@ -54,6 +54,24 @@ impl MockVerifier {
     }
 }
 
+/// Allocation target that returns funds to the vault, like the hold adapter.
+#[contract]
+pub struct MockAdapter;
+
+#[contractimpl]
+impl MockAdapter {
+    pub fn init(env: Env, vault: Address, token: Address) {
+        env.storage().instance().set(&0u32, &vault);
+        env.storage().instance().set(&1u32, &token);
+    }
+    pub fn release(env: Env, amount: i128) {
+        let vault: Address = env.storage().instance().get(&0u32).unwrap();
+        vault.require_auth();
+        let tok: Address = env.storage().instance().get(&1u32).unwrap();
+        token::Client::new(&env, &tok).transfer(&env.current_contract_address(), &vault, &amount);
+    }
+}
+
 // ---------------------------------------------------------------- fixture
 
 struct Fx<'a> {
@@ -64,6 +82,8 @@ struct Fx<'a> {
     usdc: Address,
     xlm: Address,
     targets: [Address; 2],
+    admin: Address,
+    agent: Address,
 }
 
 const INTERVAL: u64 = 300;
@@ -88,7 +108,8 @@ fn setup<'a>() -> Fx<'a> {
         OracleAsset::Stellar(usdc.clone()),
         OracleAsset::Stellar(xlm.clone()),
     ];
-    let targets = [Address::generate(&env), Address::generate(&env)];
+    let targets = [env.register(MockAdapter, ()), env.register(MockAdapter, ())];
+    let agent = Address::generate(&env);
     let policy = Policy {
         targets: vec![
             &env,
@@ -105,7 +126,8 @@ fn setup<'a>() -> Fx<'a> {
     let vault_id = env.register(
         Treasury,
         (
-            admin,
+            admin.clone(),
+            agent.clone(),
             token.clone(),
             oracle_id,
             assets,
@@ -115,6 +137,9 @@ fn setup<'a>() -> Fx<'a> {
         ),
     );
     token::StellarAssetClient::new(&env, &token).mint(&vault_id, &1_000_000);
+    for t in &targets {
+        MockAdapterClient::new(&env, t).init(&vault_id, &token);
+    }
 
     Fx {
         vault: TreasuryClient::new(&env, &vault_id),
@@ -124,6 +149,8 @@ fn setup<'a>() -> Fx<'a> {
         usdc,
         xlm,
         targets,
+        admin,
+        agent,
     }
 }
 
@@ -370,4 +397,124 @@ fn snapshot_event_carries_hashed_data() {
     fx.vault.snapshot();
     let events = fx.env.events().all();
     assert!(!events.events().is_empty());
+}
+
+// ------------------------------------------------------- bills and reserve
+
+fn invoice(env: &Env, n: u8) -> BytesN<32> {
+    BytesN::from_array(env, &[n; 32])
+}
+
+fn last_auth(env: &Env) -> Address {
+    env.auths().last().unwrap().0.clone()
+}
+
+#[test]
+fn agent_pays_approved_vendor_within_budget() {
+    let fx = setup();
+    let payroll = Address::generate(&fx.env);
+    fx.vault.set_vendor(&payroll, &String::from_str(&fx.env, "Payroll"), &100_000);
+    assert_eq!(last_auth(&fx.env), fx.admin);
+
+    fx.vault.pay(&invoice(&fx.env, 1), &payroll, &60_000);
+    assert_eq!(last_auth(&fx.env), fx.agent);
+    let tok = token::Client::new(&fx.env, &fx.token);
+    assert_eq!(tok.balance(&payroll), 60_000);
+    assert_eq!(fx.vault.idle(), 940_000);
+    assert_eq!(fx.vault.vendors().get(0).unwrap().spent, 60_000);
+    assert_eq!(fx.vault.paid(&invoice(&fx.env, 1)), Some(60_000));
+}
+
+#[test]
+fn unknown_or_disabled_vendor_is_refused() {
+    let fx = setup();
+    let stranger = Address::generate(&fx.env);
+    assert_eq!(
+        fx.vault.try_pay(&invoice(&fx.env, 1), &stranger, &10),
+        Err(Ok(Error::UnknownVendor.into()))
+    );
+    fx.vault.set_vendor(&stranger, &String::from_str(&fx.env, "Was approved"), &0);
+    assert_eq!(
+        fx.vault.try_pay(&invoice(&fx.env, 1), &stranger, &10),
+        Err(Ok(Error::UnknownVendor.into()))
+    );
+}
+
+#[test]
+fn budget_is_enforced_and_resets_each_period() {
+    let fx = setup();
+    let cloud = Address::generate(&fx.env);
+    fx.vault.set_vendor(&cloud, &String::from_str(&fx.env, "Cloud"), &50_000);
+    fx.vault.pay(&invoice(&fx.env, 1), &cloud, &30_000);
+    assert_eq!(
+        fx.vault.try_pay(&invoice(&fx.env, 2), &cloud, &20_001),
+        Err(Ok(Error::OverBudget.into()))
+    );
+    fx.vault.pay(&invoice(&fx.env, 2), &cloud, &20_000);
+
+    fx.advance(PERIOD_SECS);
+    assert_eq!(fx.vault.vendors().get(0).unwrap().spent, 0);
+    fx.vault.pay(&invoice(&fx.env, 3), &cloud, &50_000);
+}
+
+#[test]
+fn invoice_is_paid_only_once() {
+    let fx = setup();
+    let legal = Address::generate(&fx.env);
+    fx.vault.set_vendor(&legal, &String::from_str(&fx.env, "Legal"), &100_000);
+    fx.vault.pay(&invoice(&fx.env, 7), &legal, &1_000);
+    assert_eq!(
+        fx.vault.try_pay(&invoice(&fx.env, 7), &legal, &1_000),
+        Err(Ok(Error::AlreadyPaid.into()))
+    );
+}
+
+#[test]
+fn paying_bills_stops_when_paused() {
+    let fx = setup();
+    let v = Address::generate(&fx.env);
+    fx.vault.set_vendor(&v, &String::from_str(&fx.env, "V"), &100);
+    fx.vault.set_paused(&true);
+    assert_eq!(fx.vault.try_pay(&invoice(&fx.env, 1), &v, &10), Err(Ok(Error::Paused.into())));
+}
+
+#[test]
+fn investments_never_touch_the_bill_reserve() {
+    let fx = setup();
+    fx.prices(10_000_000, 1_200_000);
+    fx.vault.snapshot();
+    let payroll = Address::generate(&fx.env);
+    fx.vault.set_vendor(&payroll, &String::from_str(&fx.env, "Payroll"), &800_000);
+    assert_eq!(fx.vault.reserve(), 800_000);
+
+    // Idle 1,000,000 - reserve 800,000 = 200,000 spare.
+    let too_much = Action { target: 0, amount: 200_001 };
+    assert_eq!(
+        fx.vault.try_execute(&too_much, &10, &fx.prove(&too_much, 10)),
+        Err(Ok(Error::BelowReserve.into()))
+    );
+    let ok = Action { target: 0, amount: 200_000 };
+    fx.vault.execute(&ok, &10, &fx.prove(&ok, 10));
+
+    // Paying a bill uses up budget, so the reserve shrinks with it.
+    fx.vault.pay(&invoice(&fx.env, 1), &payroll, &300_000);
+    assert_eq!(fx.vault.reserve(), 500_000);
+    assert_eq!(fx.vault.idle(), 500_000);
+}
+
+#[test]
+fn agent_recalls_funds_without_a_proof() {
+    let fx = setup();
+    fx.prices(10_000_000, 1_200_000);
+    fx.vault.snapshot();
+    let a = Action { target: 1, amount: 100_000 };
+    fx.vault.execute(&a, &10, &fx.prove(&a, 10));
+    let before = fx.vault.positions_hash();
+
+    fx.vault.recall(&1, &40_000);
+    assert_eq!(fx.vault.positions(), vec![&fx.env, 0i128, 60_000]);
+    assert_eq!(fx.vault.idle(), 940_000);
+    // A pending proof for the old positions no longer matches.
+    assert_ne!(fx.vault.positions_hash(), before);
+    assert_eq!(fx.vault.try_recall(&1, &60_001), Err(Ok(Error::BadAmount.into())));
 }

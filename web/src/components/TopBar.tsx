@@ -13,7 +13,9 @@ type Props = {
 
 const links = [
   ["Overview", "#overview"],
-  ["Treasurer", "#treasurer"],
+  ["Cash", "#cash"],
+  ["Bills", "#bills"],
+  ["Invest", "#treasurer"],
   ["Activity", "#activity"],
   ["Governance", "#governance"],
 ];

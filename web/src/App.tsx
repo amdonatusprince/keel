@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
+import { Bills, Cash } from "./components/Bills";
 import { Mark } from "./components/Logo";
 import { Overview } from "./components/Overview";
 import { Activity, Footer, Governance, HowItWorks, Markets } from "./components/Sections";
@@ -100,6 +101,8 @@ function Dashboard() {
       )}
       <main>
         <Overview s={state} />
+        <Cash s={state} onChanged={refresh} />
+        <Bills s={state} onChanged={refresh} />
         <Treasurer s={state} wallet={wallet} onChanged={refresh} />
         <Markets s={state} onSnapshot={snapshot} snapBusy={snapBusy} snapError={snapError} />
         <Activity s={state} decisions={decisions} />

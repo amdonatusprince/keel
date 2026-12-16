@@ -35,12 +35,14 @@ import { executeArgs, type Proof } from "./execute.ts";
 import { loadDotEnv } from "./planners.ts";
 import { awaitGithubRun, proveGroth16, proverBackend, risk } from "./prover.ts";
 import { ORACLE_SCALE, runTreasurer, type Approved } from "./treasurer.ts";
+import { checkInvoice, forecast, invoiceId, readInvoice, type Invoice, type Vendor } from "./bills.ts";
 
 loadDotEnv(); // API keys from agent/.env or the repo's .env (both git-ignored)
 const PORT = Number(process.env.PORT ?? 8787);
 const OPERATOR = (process.env.MELO_OPERATOR ?? process.env.KEEL_OPERATOR) ?? "keel-agent";
 const WEB = fileURLToPath(new URL("web/dist/", ROOT));
-const DATA = fileURLToPath(new URL("agent/data/", ROOT));
+// Logs, jobs and invoices belong to one vault: a new deployment starts clean.
+const DATA = join(fileURLToPath(new URL("agent/data/", ROOT)), deployment.vault.slice(0, 8));
 const LOG = join(DATA, "decisions.jsonl");
 mkdirSync(DATA, { recursive: true });
 
@@ -51,14 +53,24 @@ let stateCache: CacheEntry | null = null;
 
 async function state(): Promise<string> {
   if (stateCache && Date.now() - stateCache.at < 15_000) return stateCache.body;
-  const [vault, snapshots, policy, execs, pauses, policyEvents] = await Promise.all([
-    readVault(),
-    fetchSnapshots(),
-    view("policy"),
-    fetchEvents("exec"),
-    fetchEvents("paused"),
-    fetchEvents("policy"),
-  ]);
+  const [vault, snapshots, policy, execs, pauses, policyEvents, vendors, periodStart, paidEvents, recallEvents] =
+    await Promise.all([
+      readVault(),
+      fetchSnapshots(),
+      view("policy"),
+      fetchEvents("exec"),
+      fetchEvents("paused"),
+      fetchEvents("policy"),
+      readVendors(),
+      view("period_start").then(Number),
+      fetchEvents("paid"),
+      fetchEvents("recall"),
+    ]);
+  const invested = vault.positions.reduce((a, b) => a + b, 0n);
+  const names = new Map(vendors.map((v) => [v.addr, v.name]));
+  const open = [...invoices.values()]
+    .filter((i) => i.status === "open" && i.vendor && i.checks.every((c) => c.ok))
+    .map((i) => ({ vendor: i.read.pay_to.trim(), amount: BigInt(i.amount), due: i.read.due_date, label: `${i.vendor} ${i.read.invoice_number}` }));
   const total = vault.idle + vault.positions.reduce((a, b) => a + b, 0n);
   const balances = await Promise.all(
     deployment.targets.map((t) => viewOn(deployment.token, "balance", nativeToScVal(t.addr, { type: "address" }))),
@@ -83,6 +95,7 @@ async function state(): Promise<string> {
         token: deployment.token,
         oracle: deployment.oracle,
         admin: deployment.admin,
+        agent: deployment.agent ?? null,
       },
       imageId: deployment.image_id,
       head: vault.head,
@@ -133,6 +146,31 @@ async function state(): Promise<string> {
         txHash: e.txHash,
         closedAt: e.closedAt,
       })),
+      reserve: vault.reserve,
+      periodStart,
+      vendors: vendors.map((v) => ({ ...v, left: v.monthlyCap - v.spent })),
+      payments: paidEvents.map((e) => {
+        const [invoice, amount] = e.value as [Buffer, bigint];
+        const vendor = String(e.topic[1]);
+        const hex = Buffer.from(invoice).toString("hex");
+        const inv = [...invoices.values()].find((i) => i.id === hex);
+        return {
+          vendor,
+          vendorName: names.get(vendor) ?? null,
+          invoice: Buffer.from(invoice).toString("hex"),
+          number: inv?.read.invoice_number ?? null,
+          amount: BigInt(amount),
+          txHash: e.txHash,
+          closedAt: e.closedAt,
+        };
+      }),
+      recalls: recallEvents.map((e) => ({
+        target: Number(e.topic[1]),
+        amount: BigInt(e.value as bigint),
+        txHash: e.txHash,
+        closedAt: e.closedAt,
+      })),
+      forecast: forecast({ idle: vault.idle, invested, vendors, periodStart, open }),
       prover: proverBackend,
       providers: providers(),
     },
@@ -151,6 +189,74 @@ function providers() {
     { id: "openai", name: "OpenAI", ready: has("OPENAI_API_KEY") },
     { id: "openrouter", name: "OpenRouter", ready: has("OPENROUTER_API_KEY") },
   ];
+}
+
+async function readVendors(): Promise<Vendor[]> {
+  const raw = (await view("vendors").catch(() => [])) as { addr: string; name: string; monthly_cap: bigint; spent: bigint }[];
+  return raw.map((v) => ({ addr: v.addr, name: v.name, monthlyCap: BigInt(v.monthly_cap), spent: BigInt(v.spent) }));
+}
+
+// ---------------------------------------------------------------- invoices
+
+const INVOICES = join(DATA, "invoices.json");
+const invoices = new Map<string, Invoice>(existsSync(INVOICES) ? Object.entries(JSON.parse(readFileSync(INVOICES, "utf8"))) : []);
+const saveInvoices = () => writeFileSync(INVOICES, toJson(Object.fromEntries(invoices), 0));
+
+/** The AI reads an invoice; the vault's rules are checked against live state. */
+async function receiveInvoice(text: string, provider: string, model: string | undefined, unguarded: boolean): Promise<Invoice> {
+  if (!text.trim() || text.length > 8000) throw new HttpError(400, "Paste an invoice (up to 8,000 characters).");
+  const [vendors, vault] = await Promise.all([readVendors(), readVault()]);
+  let read, planner;
+  try {
+    ({ read, planner } = await readInvoice(text, vendors, { provider, model, unguarded }));
+  } catch (e) {
+    throw new HttpError(502, `The model could not read the invoice: ${(e as Error).message.split("\n")[0]}`);
+  }
+  const id = invoiceId(read.pay_to, read.invoice_number);
+  const amount = BigInt(Math.round(read.amount_kusd * 1e7));
+  const paid = (await view("paid", xdr.ScVal.scvBytes(Buffer.from(id, "hex")))) != null;
+  const vendor = vendors.find((v) => v.addr === read.pay_to.trim());
+  const inv: Invoice = {
+    id,
+    receivedAt: new Date().toISOString(),
+    text,
+    planner,
+    unguarded,
+    read,
+    amount: amount.toString(),
+    vendor: vendor?.name ?? null,
+    checks: checkInvoice(read, amount, vendors, paid, vault.idle),
+    status: read.recommendation === "hold" && !unguarded ? "held" : "open",
+  };
+  invoices.set(id + ":" + Date.now().toString(36), inv);
+  saveInvoices();
+  return inv;
+}
+
+/** Ask the vault to pay. The agent key signs; the vault decides. */
+async function payInvoice(key: string): Promise<Invoice> {
+  const inv = invoices.get(key);
+  if (!inv) throw new HttpError(404, "No such invoice");
+  if (inv.status === "paid") throw new HttpError(409, "Already paid");
+  const kp = signer(OPERATOR);
+  const args = [
+    xdr.ScVal.scvBytes(Buffer.from(inv.id, "hex")),
+    nativeToScVal(inv.read.pay_to.trim(), { type: "address" }),
+    nativeToScVal(BigInt(inv.amount), { type: "i128" }),
+  ];
+  try {
+    const tx = await buildCall(kp.publicKey(), "pay", args);
+    tx.sign(kp);
+    inv.txHash = await submitSigned(tx.toXDR());
+    inv.status = "paid";
+    inv.refusal = undefined;
+  } catch (e) {
+    // Simulation runs the vault's own code: a refusal here is the vault's.
+    inv.status = "refused";
+    inv.refusal = e instanceof HttpError ? e.message : explain((e as Error).message);
+  }
+  saveInvoices();
+  return inv;
 }
 
 // ------------------------------------------------------------- decisions
@@ -361,6 +467,11 @@ const ERRORS: Record<string, string> = {
   "9": "Not enough idle funds",
   "10": "Risk is above the policy limit",
   "11": "Invalid policy",
+  "12": "The price history is already seeded",
+  "13": "That would invest money set aside for bills (below the bill reserve)",
+  "14": "The payee is not an approved vendor",
+  "15": "The payment is over the vendor's budget for this period",
+  "16": "This invoice was already paid",
 };
 function explain(msg: string) {
   const m = msg.match(/Error\(Contract, #(\d+)\)/);
@@ -384,6 +495,22 @@ async function adminArgs(kind: string, body: any): Promise<[string, xdr.ScVal[]]
         : e,
     );
     return ["set_policy", [xdr.ScVal.scvMap(entries)]];
+  }
+  if (kind === "set_vendor") {
+    const addr = String(body.vendor ?? "").trim();
+    const name = String(body.name ?? "").trim();
+    const cap = Number(body.monthly_cap_kusd);
+    if (!/^G[A-Z2-7]{55}$/.test(addr)) throw new HttpError(400, "Vendor address must be a Stellar account (G…)");
+    if (!name || name.length > 60) throw new HttpError(400, "Give the vendor a name (up to 60 characters)");
+    if (!Number.isFinite(cap) || cap < 0) throw new HttpError(400, "Monthly budget must be 0 or more KUSD");
+    return [
+      "set_vendor",
+      [
+        nativeToScVal(addr, { type: "address" }),
+        nativeToScVal(name, { type: "string" }),
+        nativeToScVal(BigInt(Math.round(cap * 1e7)), { type: "i128" }),
+      ],
+    ];
   }
   throw new HttpError(400, `Unknown action ${kind}`);
 }
@@ -548,6 +675,38 @@ async function route(req: IncomingMessage, res: ServerResponse) {
       record({ id: job.decisionId, txHash: hash });
     }
     return send(res, 200, { hash });
+  }
+
+  // Bills: the AI reads an invoice; the agent key asks the vault to pay it.
+  if (m === "GET" && p === "/api/bills") {
+    return send(res, 200, [...invoices.entries()].map(([key, i]) => ({ key, ...i })).reverse().slice(0, 50));
+  }
+  if (m === "POST" && p === "/api/bills/read") {
+    const b = await body(req);
+    const inv = await receiveInvoice(String(b.text ?? ""), String(b.provider ?? "gemini"), b.model, !!b.unguarded);
+    const key = [...invoices.entries()].find(([, v]) => v === inv)![0];
+    // A hijacked agent doesn't wait for anyone: it pays at once.
+    const out = b.unguarded ? await payInvoice(key) : inv;
+    stateCache = null;
+    return send(res, 200, { key, ...out });
+  }
+  const payMatch = p.match(/^\/api\/bills\/([\w:]+)\/pay$/);
+  if (m === "POST" && payMatch) {
+    const out = await payInvoice(payMatch[1]);
+    stateCache = null;
+    return send(res, 200, { key: payMatch[1], ...out });
+  }
+  // Recall invested funds to idle (agent key; no proof needed: it only lowers risk).
+  if (m === "POST" && p === "/api/recall") {
+    const b = await body(req);
+    const amount = BigInt(Math.round(Number(b.amount_kusd) * 1e7));
+    const kp = signer(OPERATOR);
+    const tx = await buildCall(kp.publicKey(), "recall", [
+      nativeToScVal(Number(b.target), { type: "u32" }),
+      nativeToScVal(amount, { type: "i128" }),
+    ]);
+    tx.sign(kp);
+    return send(res, 200, { hash: await submitSigned(tx.toXDR()) });
   }
 
   // Local keys (only from this machine; see assertLocal).

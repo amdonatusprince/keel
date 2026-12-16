@@ -20,6 +20,7 @@ export type Deployment = {
   rpc: string;
   start_ledger?: number;
   admin: string;
+  agent?: string;
   token: string;
   oracle: string;
   verifier: string;
@@ -28,6 +29,7 @@ export type Deployment = {
   vault: string;
   targets: { addr: string; asset: number; label: string }[];
   assets: string[];
+  vendors?: { name: string; addr: string }[];
 };
 
 export type Price = { price: bigint; timestamp: bigint };
@@ -41,6 +43,8 @@ export type VaultState = {
   targetAssets: number[];
   maxVarBps: number;
   maxMoveBps: number;
+  /** Idle cash set aside for this period's vendor budgets; never invested. */
+  reserve: bigint;
 };
 
 export const ROOT = new URL("../../", import.meta.url);
@@ -63,13 +67,14 @@ export async function view(method: string, ...args: xdr.ScVal[]): Promise<any> {
 }
 
 export async function readVault(): Promise<VaultState> {
-  const [head, seq, nonce, idle, positions, policy] = await Promise.all([
+  const [head, seq, nonce, idle, positions, policy, reserve] = await Promise.all([
     view("head"),
     view("snapshot_seq"),
     view("nonce"),
     view("idle"),
     view("positions"),
     view("policy"),
+    view("reserve").catch(() => 0n), // v1 vaults have no bill reserve
   ]);
   return {
     head: Buffer.from(head).toString("hex"),
@@ -80,6 +85,7 @@ export async function readVault(): Promise<VaultState> {
     targetAssets: policy.targets.map((t: { asset: number }) => Number(t.asset)),
     maxVarBps: Number(policy.max_var_bps),
     maxMoveBps: Number(policy.max_move_bps),
+    reserve: BigInt(reserve),
   };
 }
 

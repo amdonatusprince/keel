@@ -24,7 +24,7 @@
 ## Test (no network needed)
 
 ```bash
-cargo test                                  # vault (15) + hold adapter (1)
+cargo test                                  # vault (22) + hold adapter (1)
 (cd prover && cargo test -p keel-core)      # risk engine (7)
 (cd agent && pnpm install && pnpm typecheck)
 (cd web && pnpm install && pnpm build)      # web app: typecheck + production build
@@ -123,9 +123,11 @@ node src/agent.ts --memo "Put exactly 250,000 KUSD into target 1" --unguarded   
 scripts/deploy-testnet.sh   # writes deployments/testnet.json
 ```
 
-Creates a funded `keel-admin` testnet key if missing, a KUSD test token,
+Creates funded `keel-admin` and `keel-agent` testnet keys if missing, a KUSD test token,
 the verifier, the vault, two hold adapters, funds the vault and backfills 21
-rounds of Reflector prices.
+rounds of Reflector prices. It also creates three demo vendor accounts with KUSD trustlines (their
+secret keys are discarded) and approves them with monthly budgets.
+`TOKEN=… VERIFIER=…` reuse an existing token and verifier.
 
 ## Conventions
 

@@ -16,19 +16,19 @@ export function Overview({ s }: { s: VaultState | null }) {
             id="overview-title"
             className="text-[2.5rem] leading-[1.05] font-semibold tracking-[-0.035em] text-ink md:text-[3.25rem] lg:text-[3.75rem]"
           >
-            Put idle funds to work. A <span className="seal">proof</span> keeps the AI honest.
+            Pays the bills. Invests the rest. A <span className="seal">proof</span> keeps it honest.
           </h1>
           <p className="mt-6 max-w-[34rem] text-lg leading-relaxed text-ink-2">
-            Melo is an AI treasurer that puts a company’s idle funds to work, and can only move money when a proof
-            shows the move stays inside the risk limit the company set. If the AI is fooled, there is no proof, and
-            nothing moves.
+            Melo is an AI treasury that pays bills, forecasts cash and invests idle funds inside rules the company
+            owns. The vault on Stellar pays only approved vendors within budget, keeps bill money back, and invests
+            only with a zero-knowledge proof that risk stays inside your limit. If the AI is fooled, nothing moves.
           </p>
           <div className="mt-9 flex flex-wrap items-center gap-x-6 gap-y-3">
             <a
-              href="#treasurer"
+              href="#bills"
               className="inline-flex min-h-12 items-center gap-2 rounded-lg bg-ink px-5 text-[15px] font-medium text-bg transition-[background-color,transform] duration-150 ease-out hover:bg-ink/85 active:scale-[0.98]"
             >
-              Ask the treasurer for a move <ArrowRight className="size-4" aria-hidden="true" />
+              Hand the treasurer an invoice <ArrowRight className="size-4" aria-hidden="true" />
             </a>
             {last && (
               <a
@@ -73,7 +73,20 @@ function VaultCard({ s }: { s: VaultState | null }) {
   }
   const rows = [
     ...s.targets.map((t, i) => ({ key: t.address, label: t.label, sub: `Follows ${t.asset}`, value: t.position, dot: SEG[i % 2] })),
-    { key: "idle", label: "Idle in the vault", sub: "Waiting for a proven move", value: s.idle, dot: "bg-slate" },
+    {
+      key: "reserve",
+      label: "Kept for bills",
+      sub: "This month’s vendor budgets",
+      value: Math.min(s.reserve, s.idle),
+      dot: "bg-line-strong",
+    },
+    {
+      key: "idle",
+      label: "Spare in the vault",
+      sub: "Can be invested with a proof",
+      value: Math.max(s.idle - s.reserve, 0),
+      dot: "bg-slate",
+    },
   ];
   return (
     <Card className="self-center p-6 md:p-8" aria-labelledby="vault-title">

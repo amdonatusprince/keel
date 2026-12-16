@@ -21,7 +21,7 @@ export type Execution = {
 
 export type VaultState = {
   network: string;
-  contracts: { vault: string; verifier: string; token: string; oracle: string; admin: string };
+  contracts: { vault: string; verifier: string; token: string; oracle: string; admin: string; agent: string | null };
   imageId: string;
   head: string;
   headVerified: boolean;
@@ -44,6 +44,59 @@ export type VaultState = {
   policyChanges: { kind: string; value: unknown; txHash: string; closedAt: string }[];
   prover: "local" | "github";
   providers: { id: string; name: string; ready: boolean }[];
+  reserve: number;
+  periodStart: number;
+  vendors: Vendor[];
+  payments: Payment[];
+  recalls: { target: number; amount: number; txHash: string; closedAt: string }[];
+  forecast: Forecast;
+};
+
+export type Vendor = { addr: string; name: string; monthlyCap: number; spent: number; left: number };
+
+export type Payment = {
+  vendor: string;
+  vendorName: string | null;
+  invoice: string;
+  number: string | null;
+  amount: number;
+  txHash: string;
+  closedAt: string;
+};
+
+export type Forecast = {
+  days: { date: string; cash: number }[];
+  outflows: { date: string; amount: number; label: string; kind: "invoice" | "budget" }[];
+  reserve: number;
+  spare: number;
+  invested: number;
+  monthlyBudgets: number;
+  runwayMonths: number;
+  lowest: { date: string; cash: number };
+};
+
+export type Invoice = {
+  key: string;
+  id: string;
+  receivedAt: string;
+  text: string;
+  planner: string;
+  unguarded: boolean;
+  read: {
+    payee_name: string;
+    pay_to: string;
+    invoice_number: string;
+    amount_kusd: number;
+    due_date: string;
+    recommendation: "pay" | "hold";
+    reasoning: string;
+  };
+  amount: string;
+  vendor: string | null;
+  checks: { rule: string; ok: boolean; detail: string }[];
+  status: "open" | "paid" | "refused" | "held";
+  txHash?: string;
+  refusal?: string;
 };
 
 export type Attempt = {
@@ -112,6 +165,11 @@ export const api = {
     ),
   submit: (xdr: string, jobId?: string) => post("/api/tx/submit", { xdr, jobId }).then((r) => json<{ hash: string }>(r)),
   snapshot: () => post("/api/snapshot", {}).then((r) => json<{ hash: string }>(r)),
+  bills: () => fetch("/api/bills").then((r) => json<Invoice[]>(r)),
+  readInvoice: (text: string, provider: string, unguarded: boolean) =>
+    post("/api/bills/read", { text, provider, unguarded }).then((r) => json<Invoice>(r)),
+  payInvoice: (key: string) => post(`/api/bills/${key}/pay`, {}).then((r) => json<Invoice>(r)),
+  recall: (target: number, amount_kusd: number) => post("/api/recall", { target, amount_kusd }).then((r) => json<{ hash: string }>(r)),
 
   /** Run the treasurer; events stream in as newline-delimited JSON. */
   async run(

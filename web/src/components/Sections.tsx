@@ -187,6 +187,7 @@ type Wallet = Pick<import("../lib/wallet").Wallet, "address" | "sign" | "kind" |
 
 export function Governance({ s, wallet, isAdmin, onChanged, adminCall }: { s: VaultState | null; wallet: Wallet; isAdmin: boolean; onChanged: () => void; adminCall: (kind: string, extra?: Record<string, unknown>) => Promise<string> }) {
   const [limit, setLimit] = useState("");
+  const [vendor, setVendor] = useState({ name: "", addr: "", cap: "" });
   const [busy, setBusy] = useState<string | null>(null);
   const [msg, setMsg] = useState<{ ok: boolean; text: string; hash?: string } | null>(null);
 
@@ -197,6 +198,7 @@ export function Governance({ s, wallet, isAdmin, onChanged, adminCall }: { s: Va
       const hash = await adminCall(kind, extra);
       setMsg({ ok: true, text: "Signed and confirmed.", hash });
       setLimit("");
+      if (kind === "set_vendor") setVendor({ name: "", addr: "", cap: "" });
       onChanged();
     } catch (e) {
       setMsg({ ok: false, text: (e as Error).message });
@@ -316,6 +318,37 @@ export function Governance({ s, wallet, isAdmin, onChanged, adminCall }: { s: Va
             </p>
           </form>
 
+          <form
+            className="mt-8"
+            onSubmit={(e) => {
+              e.preventDefault();
+              act("set_vendor", { vendor: vendor.addr, name: vendor.name, monthly_cap_kusd: Number(vendor.cap) });
+            }}
+          >
+            <fieldset disabled={!isAdmin}>
+              <legend className="text-[15px] font-medium text-ink">Approve a vendor, or change a budget</legend>
+              <p className="text-[13px] text-muted">The agent can pay only these addresses, up to their monthly budget. A budget of 0 stops payments.</p>
+              <div className="mt-3 grid gap-2 sm:grid-cols-2">
+                <div>
+                  <label htmlFor="v-name" className="sr-only">Vendor name</label>
+                  <input id="v-name" required maxLength={60} value={vendor.name} onChange={(e) => setVendor({ ...vendor, name: e.target.value })} placeholder="Vendor name" autoComplete="off" className="min-h-11 w-full rounded-lg border border-line-strong bg-surface px-3 text-[15px] text-ink placeholder:text-muted focus:border-ink focus:outline-none disabled:cursor-not-allowed disabled:bg-surface-2" />
+                </div>
+                <div className="relative">
+                  <label htmlFor="v-cap" className="sr-only">Monthly budget in KUSD</label>
+                  <input id="v-cap" required type="number" inputMode="numeric" min={0} value={vendor.cap} onChange={(e) => setVendor({ ...vendor, cap: e.target.value })} placeholder="Monthly budget" className="min-h-11 w-full rounded-lg border border-line-strong bg-surface px-3 pr-16 text-[15px] text-ink placeholder:text-muted focus:border-ink focus:outline-none disabled:cursor-not-allowed disabled:bg-surface-2" />
+                  <span className="pointer-events-none absolute inset-y-0 right-3 flex items-center text-[15px] text-muted">KUSD</span>
+                </div>
+                <div className="sm:col-span-2">
+                  <label htmlFor="v-addr" className="sr-only">Vendor Stellar address</label>
+                  <input id="v-addr" required pattern="G[A-Z2-7]{55}" value={vendor.addr} onChange={(e) => setVendor({ ...vendor, addr: e.target.value.trim() })} placeholder="Stellar address (G…)" autoComplete="off" spellCheck={false} className="min-h-11 w-full rounded-lg border border-line-strong bg-surface px-3 font-mono text-[13px] text-ink placeholder:font-sans placeholder:text-[15px] placeholder:text-muted focus:border-ink focus:outline-none disabled:cursor-not-allowed disabled:bg-surface-2" />
+                </div>
+              </div>
+              <Button type="submit" variant="secondary" className="mt-2" loading={busy === "set_vendor"}>
+                Save vendor
+              </Button>
+            </fieldset>
+          </form>
+
           {msg && (
             <p role={msg.ok ? "status" : "alert"} className={`mt-4 rounded-lg px-3 py-2 text-[15px] ${msg.ok ? "bg-ok-soft text-ok" : "bg-bad-soft text-bad"}`}>
               {msg.text}{" "}
@@ -335,19 +368,19 @@ export function Governance({ s, wallet, isAdmin, onChanged, adminCall }: { s: Va
 /* ------------------------------------------------------------ how it works */
 
 const STEPS = [
-  ["Prices go on-chain", "Every five minutes anyone can record Reflector’s prices. The vault keeps a running hash of the whole history."],
-  ["The AI proposes", "A model (Gemini, Claude, OpenAI or any model on OpenRouter) reads the vault and suggests one move. It holds no keys."],
-  ["The engine measures", "A risk engine replays the history and works out how much the move could lose in a bad period. Over the limit, it refuses."],
-  ["The vault verifies", "An approved move is proven in RISC Zero. The vault checks the proof against its own records before any token moves."],
+  ["Your team sets the rules", "Approved vendors and their monthly budgets, a risk limit, the largest move. Only the admin’s wallet can change them."],
+  ["The AI does the work", "A model (Gemini, Claude, OpenAI or any on OpenRouter) reads invoices, forecasts cash and proposes investments."],
+  ["Bills: the vault checks", "It pays only approved vendors, within budget, each invoice once. A fraudster’s address fails inside the contract."],
+  ["Investments: a proof", "A risk engine replays every recorded price inside RISC Zero. The vault verifies the proof and keeps bill money back."],
 ];
 
 export function HowItWorks() {
   return (
     <section aria-labelledby="how-title" className="mx-auto max-w-7xl px-4 pt-24 md:px-6 lg:px-8">
       <div className="grid gap-10 lg:grid-cols-[1fr_1.6fr] lg:gap-16">
-        <SectionTitle id="how-title" title="One rule: no proof, no move">
-          The AI can be wrong, fooled or hijacked. None of that reaches the money, because the vault only listens to
-          mathematics it can check itself.
+        <SectionTitle id="how-title" title="One rule: the AI asks, the vault decides">
+          The AI can be wrong, fooled or hijacked. None of that reaches the money, because the vault only acts on
+          rules your team set and mathematics it can check itself.
         </SectionTitle>
         <ol className="grid gap-x-10 gap-y-8 sm:grid-cols-2">
           {STEPS.map(([t, b]) => (

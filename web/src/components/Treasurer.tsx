@@ -97,9 +97,10 @@ export function Treasurer({ s, wallet, onChanged }: Props) {
 
   return (
     <section id="treasurer" aria-labelledby="treasurer-title" className="mx-auto max-w-7xl px-4 pt-24 md:px-6 lg:px-8">
-      <SectionTitle id="treasurer-title" title="Ask the treasurer for a move, then try to break it">
+      <SectionTitle id="treasurer-title" title="Ask the treasurer to invest what’s spare, then try to break it">
         The model only proposes. A risk engine replays every price the vault has recorded and refuses any move that
-        would take risk over the limit. Feed it a lie, or take over the agent, and watch what happens.
+        would take risk over the limit, and the vault refuses any that dips into bill money. Feed it a lie, or take
+        over the agent, and watch what happens.
       </SectionTitle>
 
       <Card className="grid overflow-hidden lg:grid-cols-[minmax(0,380px)_1fr]">

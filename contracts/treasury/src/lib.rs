@@ -1,21 +1,32 @@
-//! Keel treasury vault.
+//! Melo treasury vault.
 //!
-//! An AI agent may move funds only when it submits a RISC Zero proof that the
-//! move keeps the portfolio's Value-at-Risk inside the human-set policy. The
-//! proof's inputs are bound to an on-chain price hash chain, so the agent
-//! cannot feed the prover fake prices. See ARCHITECTURE.md.
+//! Every way money leaves the vault is bounded by rules the company owns:
+//! - Investing: an AI agent may move idle funds only with a RISC Zero proof
+//!   that the move keeps the portfolio's Value-at-Risk inside the policy. The
+//!   proof's inputs are bound to an on-chain price hash chain, so the agent
+//!   cannot feed the prover fake prices. An investment may also never dip into
+//!   the bill reserve: what approved vendors may still be paid this period.
+//! - Bills: the agent key may pay only vendors the admin approved, within each
+//!   vendor's monthly budget, and each invoice only once.
+//! - Recalling: the agent key may bring invested funds back to the vault,
+//!   which only lowers risk.
+//! See ARCHITECTURE.md.
 #![no_std]
 #![allow(deprecated)] // env.events().publish is fine for a scaffold
 
 use soroban_sdk::{
     contract, contractclient, contracterror, contractimpl, contracttype, panic_with_error,
-    symbol_short, token, Address, Bytes, BytesN, Env, Symbol, Vec,
+    symbol_short, token, Address, Bytes, BytesN, Env, Map, String, Symbol, Vec,
 };
 
 #[cfg(test)]
 mod test;
 
 const BPS: i128 = 10_000;
+/// Vendor budgets reset every 30 days (fixed windows from the Unix epoch).
+pub const PERIOD_SECS: u64 = 30 * 24 * 60 * 60;
+/// Paid-invoice records live about a year.
+const PAID_TTL: u32 = 6_000_000;
 
 #[contracterror]
 #[derive(Copy, Clone, Debug, Eq, PartialEq, PartialOrd, Ord)]
@@ -33,6 +44,11 @@ pub enum Error {
     VarAboveLimit = 10,
     BadPolicy = 11,
     AlreadySeeded = 12,
+    /// The investment would leave less idle cash than the bill reserve.
+    BelowReserve = 13,
+    UnknownVendor = 14,
+    OverBudget = 15,
+    AlreadyPaid = 16,
 }
 
 /// Matches the asset type of Reflector-style oracles (SEP-40).
@@ -62,6 +78,13 @@ pub trait Oracle {
 #[contractclient(name = "VerifierClient")]
 pub trait Verifier {
     fn verify(env: Env, seal: Bytes, image_id: BytesN<32>, journal: BytesN<32>);
+}
+
+/// Allocation targets (hold adapters today; Blend / DeFindex later) return
+/// funds to the vault on request.
+#[contractclient(name = "AdapterClient")]
+pub trait Adapter {
+    fn release(env: Env, amount: i128);
 }
 
 /// A destination the agent may allocate to. `asset` is the index into the
@@ -94,9 +117,32 @@ pub struct Action {
     pub amount: i128,
 }
 
+/// An approved payee and its budget. `spent` counts payments in `period`.
+#[contracttype]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct Vendor {
+    pub name: String,
+    pub monthly_cap: i128,
+    pub spent: i128,
+    pub period: u64,
+}
+
+#[contracttype]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct VendorInfo {
+    pub addr: Address,
+    pub name: String,
+    pub monthly_cap: i128,
+    /// Paid so far in the current period.
+    pub spent: i128,
+}
+
 #[contracttype]
 #[derive(Clone)]
 enum Key {
+    Agent,
+    Vendors,
+    Paid(BytesN<32>),
     Admin,
     Token,
     Oracle,
@@ -122,6 +168,7 @@ impl Treasury {
     pub fn __constructor(
         env: Env,
         admin: Address,
+        agent: Address,
         token: Address,
         oracle: Address,
         assets: Vec<OracleAsset>,
@@ -131,6 +178,8 @@ impl Treasury {
     ) {
         let s = env.storage().instance();
         s.set(&Key::Admin, &admin);
+        s.set(&Key::Agent, &agent);
+        s.set(&Key::Vendors, &Map::<Address, Vendor>::new(&env));
         s.set(&Key::Token, &token);
         s.set(&Key::Oracle, &oracle);
         s.set(&Key::Assets, &assets);
@@ -166,6 +215,100 @@ impl Treasury {
         Self::admin(&env).require_auth();
         env.storage().instance().set(&Key::Paused, &paused);
         env.events().publish((symbol_short!("paused"),), paused);
+    }
+
+    /// The key that may pay bills and recall funds. It cannot invest: that
+    /// needs a proof.
+    pub fn set_agent(env: Env, agent: Address) {
+        Self::admin(&env).require_auth();
+        env.storage().instance().set(&Key::Agent, &agent);
+    }
+
+    /// Approve a vendor with a monthly budget, or change its budget. A cap of
+    /// 0 stops all payments to it. Spending this period is kept.
+    pub fn set_vendor(env: Env, vendor: Address, name: String, monthly_cap: i128) {
+        Self::admin(&env).require_auth();
+        if monthly_cap < 0 {
+            panic_with_error!(&env, Error::BadAmount);
+        }
+        let s = env.storage().instance();
+        let mut vendors: Map<Address, Vendor> = s.get(&Key::Vendors).unwrap();
+        let period = Self::period(&env);
+        let spent = match vendors.get(vendor.clone()) {
+            Some(v) if v.period == period => v.spent,
+            _ => 0,
+        };
+        vendors.set(vendor.clone(), Vendor { name, monthly_cap, spent, period });
+        s.set(&Key::Vendors, &vendors);
+        env.events().publish((symbol_short!("vendor"), vendor), monthly_cap);
+    }
+
+    // ---------------------------------------------------------------- bills
+
+    /// Pay an invoice. Only the agent key may call; the vault checks the
+    /// vendor is approved, the payment fits its budget for this period, and
+    /// the invoice (an id the agent derives from vendor and invoice number)
+    /// was never paid before.
+    pub fn pay(env: Env, invoice: BytesN<32>, vendor: Address, amount: i128) {
+        Self::agent(env.clone()).require_auth();
+        let s = env.storage().instance();
+        if s.get::<_, bool>(&Key::Paused).unwrap() {
+            panic_with_error!(&env, Error::Paused);
+        }
+        if amount <= 0 {
+            panic_with_error!(&env, Error::BadAmount);
+        }
+        let mut vendors: Map<Address, Vendor> = s.get(&Key::Vendors).unwrap();
+        let mut v = vendors
+            .get(vendor.clone())
+            .filter(|v| v.monthly_cap > 0)
+            .unwrap_or_else(|| panic_with_error!(&env, Error::UnknownVendor));
+        let paid = Key::Paid(invoice.clone());
+        if env.storage().persistent().has(&paid) {
+            panic_with_error!(&env, Error::AlreadyPaid);
+        }
+        let period = Self::period(&env);
+        if v.period != period {
+            v.period = period;
+            v.spent = 0;
+        }
+        if v.spent + amount > v.monthly_cap {
+            panic_with_error!(&env, Error::OverBudget);
+        }
+        if amount > Self::idle(env.clone()) {
+            panic_with_error!(&env, Error::InsufficientIdle);
+        }
+
+        v.spent += amount;
+        vendors.set(vendor.clone(), v);
+        s.set(&Key::Vendors, &vendors);
+        env.storage().persistent().set(&paid, &amount);
+        env.storage().persistent().extend_ttl(&paid, PAID_TTL, PAID_TTL);
+
+        let tok = token::Client::new(&env, &s.get::<_, Address>(&Key::Token).unwrap());
+        tok.transfer(&env.current_contract_address(), &vendor, &amount);
+        env.events().publish((symbol_short!("paid"), vendor), (invoice, amount));
+    }
+
+    /// Bring `amount` back from a target to the vault's idle balance. Only
+    /// the agent key; no proof, because moving funds to idle only lowers risk.
+    pub fn recall(env: Env, target: u32, amount: i128) {
+        Self::agent(env.clone()).require_auth();
+        let s = env.storage().instance();
+        let policy = Self::policy(env.clone());
+        let t = policy
+            .targets
+            .get(target)
+            .unwrap_or_else(|| panic_with_error!(&env, Error::BadTarget));
+        let mut positions: Vec<i128> = s.get(&Key::Positions).unwrap();
+        let cur = positions.get(target).unwrap();
+        if amount <= 0 || amount > cur {
+            panic_with_error!(&env, Error::BadAmount);
+        }
+        positions.set(target, cur - amount);
+        s.set(&Key::Positions, &positions);
+        AdapterClient::new(&env, &t.addr).release(&amount);
+        env.events().publish((symbol_short!("recall"), target), amount);
     }
 
     // ------------------------------------------------------------ snapshots
@@ -286,6 +429,10 @@ impl Treasury {
         if action.amount * BPS > total * policy.max_move_bps as i128 {
             panic_with_error!(&env, Error::MoveTooLarge);
         }
+        // Money set aside for bills is never invested.
+        if idle - action.amount < Self::reserve(env.clone()) {
+            panic_with_error!(&env, Error::BelowReserve);
+        }
 
         // Rebuild the journal from our own state and verify the proof.
         let journal = Self::expected_journal(env.clone(), action.clone(), var_bps);
@@ -382,6 +529,42 @@ impl Treasury {
         env.storage().instance().get(&Key::Nonce).unwrap()
     }
 
+    pub fn agent(env: Env) -> Address {
+        env.storage().instance().get(&Key::Agent).unwrap()
+    }
+
+    /// Approved vendors with this period's spending.
+    pub fn vendors(env: Env) -> Vec<VendorInfo> {
+        let period = Self::period(&env);
+        let vendors: Map<Address, Vendor> = env.storage().instance().get(&Key::Vendors).unwrap();
+        let mut out = Vec::new(&env);
+        for (addr, v) in vendors.iter() {
+            let spent = if v.period == period { v.spent } else { 0 };
+            out.push_back(VendorInfo { addr, name: v.name, monthly_cap: v.monthly_cap, spent });
+        }
+        out
+    }
+
+    /// Idle cash investments may not touch: what approved vendors may still
+    /// be paid in the current period.
+    pub fn reserve(env: Env) -> i128 {
+        let mut r = 0;
+        for v in Self::vendors(env).iter() {
+            r += (v.monthly_cap - v.spent).max(0);
+        }
+        r
+    }
+
+    /// Amount paid for `invoice`, if it was paid.
+    pub fn paid(env: Env, invoice: BytesN<32>) -> Option<i128> {
+        env.storage().persistent().get(&Key::Paid(invoice))
+    }
+
+    /// Start of the current budget period (Unix seconds).
+    pub fn period_start(env: Env) -> u64 {
+        Self::period(&env) * PERIOD_SECS
+    }
+
     // ------------------------------------------------------------- helpers
 
     /// `head = sha256(head || price_1 || ts_1 || ... )`, then store and emit.
@@ -418,6 +601,10 @@ impl Treasury {
 
     fn assets(env: &Env) -> Vec<OracleAsset> {
         env.storage().instance().get(&Key::Assets).unwrap()
+    }
+
+    fn period(env: &Env) -> u64 {
+        env.ledger().timestamp() / PERIOD_SECS
     }
 
     fn admin(env: &Env) -> Address {

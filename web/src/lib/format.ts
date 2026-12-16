@@ -38,6 +38,7 @@ export function plainError(e: string) {
   if (m) return `Risk ${m[1]} bps is above the ${m[2]} bps limit`;
   if (e.startsWith("MoveTooLarge")) return "Larger than one move may be";
   if (e === "InsufficientIdle") return "More than the idle balance";
+  if (e.startsWith("BelowReserve")) return "That would invest money set aside for bills";
   if (e === "BadTarget") return "Not a target of this vault";
   if (e === "BadAmount") return "Amount must be positive";
   return e;

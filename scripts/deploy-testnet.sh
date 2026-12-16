@@ -5,7 +5,9 @@
 #
 # Deploys: a test dollar token (KUSD, issued by the admin key), the RISC Zero
 # 3.2 Groth16 verifier, the Melo vault, and two hold adapters as allocation
-# targets. Then funds the vault and seeds its price history from Reflector.
+# targets. Then funds the vault, seeds its price history from Reflector,
+# creates three demo vendors and approves them with monthly budgets.
+# TOKEN=... VERIFIER=... reuse an existing token and verifier.
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT"
@@ -13,6 +15,7 @@ mkdir -p deployments; : > deployments/deploy.log
 
 NET=testnet
 ID=keel-admin
+AGENT_ID=${AGENT_ID:-keel-agent} # pays bills and recalls funds; cannot invest without a proof
 ORACLE=CCYOZJCOPG34LLQQ7N24YXBM7LL62R7ONMZ3G6WZAAYPB5OYKOMJRN63 # Reflector, external CEX/DEX feed (testnet)
 ASSETS='[{"Other":"USDC"},{"Other":"XLM"}]'
 BACKFILL=${BACKFILL:-20} # Reflector serves at most 20 (+1) records per call
@@ -27,6 +30,9 @@ invoke() { local id=$1; shift; stellar contract invoke --network "$NET" --source
 stellar keys address "$ID" >/dev/null 2>&1 || stellar keys generate "$ID" --network "$NET" --fund
 ADMIN=$(stellar keys address "$ID")
 echo "admin:     $ADMIN"
+stellar keys address "$AGENT_ID" >/dev/null 2>&1 || stellar keys generate "$AGENT_ID" --network "$NET" --fund
+AGENT=$(stellar keys address "$AGENT_ID")
+echo "agent:     $AGENT"
 
 echo "building contracts..."
 stellar contract build >/dev/null 2>&1
@@ -53,7 +59,7 @@ START_LEDGER=$(curl -s -X POST https://soroban-testnet.stellar.org -H 'Content-T
   -d '{"jsonrpc":"2.0","id":1,"method":"getLatestLedger"}' | python3 -c 'import json,sys;print(json.load(sys.stdin)["result"]["sequence"])')
 POLICY0=$(policy "[$(target "$ADMIN" 0)]")
 VAULT=$(run contract deploy --wasm target/wasm32v1-none/release/keel_treasury.wasm -- \
-  --admin "$ADMIN" --token "$TOKEN" --oracle "$ORACLE" --assets "$ASSETS" \
+  --admin "$ADMIN" --agent "$AGENT" --token "$TOKEN" --oracle "$ORACLE" --assets "$ASSETS" \
   --verifier "$VERIFIER" --image_id "$IMAGE_ID" \
   --policy "$POLICY0")
 echo "vault:     $VAULT"
@@ -72,6 +78,20 @@ echo "funded:    $(invoke "$VAULT" idle) units"
 HEAD=$(invoke "$VAULT" backfill --records "$BACKFILL")
 echo "backfill:  $BACKFILL rounds, head $HEAD"
 
+echo "vendors:   creating accounts with KUSD trustlines..."
+VENDORS=$( (cd agent && node src/setup-vendors.ts "$ADMIN") )
+CAPS=(3000000000000 400000000000 600000000000) # 300,000 / 40,000 / 60,000 KUSD a month
+VENDORS_JSON="["
+for i in 0 1 2; do
+  NAME=$(echo "$VENDORS" | python3 -c "import json,sys;print(json.load(sys.stdin)[$i]['name'])")
+  ADDR=$(echo "$VENDORS" | python3 -c "import json,sys;print(json.load(sys.stdin)[$i]['address'])")
+  invoke "$VAULT" set_vendor --vendor "$ADDR" --name "$NAME" --monthly_cap "${CAPS[$i]}" >/dev/null
+  echo "           $NAME $ADDR, cap ${CAPS[$i]}"
+  VENDORS_JSON+="$( [ $i -gt 0 ] && echo , || true ){ \"name\": \"$NAME\", \"addr\": \"$ADDR\" }"
+done
+VENDORS_JSON+="]"
+echo "reserve:   $(invoke "$VAULT" reserve) units"
+
 mkdir -p deployments
 cat > deployments/testnet.json <<JSON
 {
@@ -79,6 +99,7 @@ cat > deployments/testnet.json <<JSON
   "rpc": "https://soroban-testnet.stellar.org",
   "start_ledger": $START_LEDGER,
   "admin": "$ADMIN",
+  "agent": "$AGENT",
   "token": "$TOKEN",
   "oracle": "$ORACLE",
   "verifier": "$VERIFIER",
@@ -89,7 +110,8 @@ cat > deployments/testnet.json <<JSON
     { "addr": "$HOLD_USDC", "asset": 0, "label": "USDC lending (hold adapter)" },
     { "addr": "$HOLD_XLM", "asset": 1, "label": "XLM strategy (hold adapter)" }
   ],
-  "assets": ["USDC", "XLM"]
+  "assets": ["USDC", "XLM"],
+  "vendors": $VENDORS_JSON
 }
 JSON
 echo "wrote deployments/testnet.json"

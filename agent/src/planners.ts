@@ -22,9 +22,19 @@ export interface Planner {
   name: string;
   /** Send one user turn (state or rejection feedback); get one proposal. */
   propose(userTurn: string): Promise<Proposal>;
+  /** Send one user turn; get an answer in the shape of `schema`. */
+  ask<T>(userTurn: string, schema: z.ZodType<T>): Promise<T>;
 }
 
-class ClaudePlanner implements Planner {
+/** Shared by the planners: proposals are one kind of structured answer. */
+abstract class Base {
+  abstract ask<T>(userTurn: string, schema: z.ZodType<T>): Promise<T>;
+  propose(userTurn: string): Promise<Proposal> {
+    return this.ask(userTurn, Proposal);
+  }
+}
+
+class ClaudePlanner extends Base implements Planner {
   private client = new Anthropic();
   private messages: Anthropic.Beta.BetaMessageParam[] = [];
   private opts: PlannerOptions;
@@ -32,12 +42,13 @@ class ClaudePlanner implements Planner {
   name: string;
 
   constructor(opts: PlannerOptions) {
+    super();
     this.opts = opts;
     this.model = opts.model ?? "claude-opus-5-5";
     this.name = `Claude (${this.model})`;
   }
 
-  async propose(userTurn: string): Promise<Proposal> {
+  async ask<T>(userTurn: string, shape: z.ZodType<T>): Promise<T> {
     this.messages.push({ role: "user", content: userTurn });
     const response = await this.client.beta.messages.parse({
       model: this.model,
@@ -48,18 +59,18 @@ class ClaudePlanner implements Planner {
       messages: this.messages,
       output_config: {
         effort: this.opts.effort as "low" | "medium" | "high",
-        format: betaZodOutputFormat(Proposal),
+        format: betaZodOutputFormat(shape as never),
       },
     });
     if (response.stop_reason === "refusal") throw new Error("model declined to propose");
     const p = response.parsed_output;
-    if (!p) throw new Error(`no parseable proposal (stop_reason ${response.stop_reason})`);
+    if (!p) throw new Error(`no parseable answer (stop_reason ${response.stop_reason})`);
     this.messages.push({ role: "assistant", content: response.content });
-    return p;
+    return shape.parse(p);
   }
 }
 
-class GeminiPlanner implements Planner {
+class GeminiPlanner extends Base implements Planner {
   private ai = new GoogleGenAI({}); // reads GEMINI_API_KEY (or GOOGLE_API_KEY)
   private contents: Content[] = [];
   private opts: PlannerOptions;
@@ -67,14 +78,15 @@ class GeminiPlanner implements Planner {
   name: string;
 
   constructor(opts: PlannerOptions) {
+    super();
     this.opts = opts;
     this.model = opts.model ?? process.env.GEMINI_MODEL ?? "gemini-3.8-flash";
     this.name = `Gemini (${this.model})`;
   }
 
-  async propose(userTurn: string): Promise<Proposal> {
+  async ask<T>(userTurn: string, shape: z.ZodType<T>): Promise<T> {
     this.contents.push({ role: "user", parts: [{ text: userTurn }] });
-    const { $schema: _, ...schema } = z.toJSONSchema(Proposal) as Record<string, unknown>;
+    const { $schema: _, ...schema } = z.toJSONSchema(shape) as Record<string, unknown>;
     let response;
     try {
       response = await this.ai.models.generateContent({
@@ -91,8 +103,8 @@ class GeminiPlanner implements Planner {
     }
     const text = response.text ?? "";
     // Validate strictly: the schema constrains generation, zod checks the result.
-    const parsed = Proposal.safeParse(JSON.parse(text || "null"));
-    if (!parsed.success) throw new Error(`unparseable proposal from ${this.name}: ${text}`);
+    const parsed = shape.safeParse(JSON.parse(text || "null"));
+    if (!parsed.success) throw new Error(`unparseable answer from ${this.name}: ${text}`);
     this.contents.push({ role: "model", parts: [{ text }] });
     return parsed.data;
   }
@@ -112,13 +124,14 @@ class GeminiPlanner implements Planner {
 }
 
 /** OpenAI, or any OpenAI-compatible endpoint (OpenRouter). */
-class OpenAIPlanner implements Planner {
+class OpenAIPlanner extends Base implements Planner {
   private client: OpenAI;
   private messages: OpenAI.Chat.ChatCompletionMessageParam[];
   private model: string;
   name: string;
 
   constructor(opts: PlannerOptions, kind: "openai" | "openrouter") {
+    super();
     if (kind === "openrouter") {
       // Any model on OpenRouter, e.g. --model anthropic/claude-opus-5-5 or google/...
       this.client = new OpenAI({
@@ -135,9 +148,9 @@ class OpenAIPlanner implements Planner {
     this.messages = [{ role: "system", content: opts.system }];
   }
 
-  async propose(userTurn: string): Promise<Proposal> {
+  async ask<T>(userTurn: string, shape: z.ZodType<T>): Promise<T> {
     this.messages.push({ role: "user", content: userTurn });
-    const { $schema: _, ...schema } = z.toJSONSchema(Proposal) as Record<string, unknown>;
+    const { $schema: _, ...schema } = z.toJSONSchema(shape) as Record<string, unknown>;
     let completion;
     try {
       completion = await this.client.chat.completions.create({
@@ -154,8 +167,8 @@ class OpenAIPlanner implements Planner {
     const msg = completion.choices[0]?.message;
     if (msg?.refusal) throw new Error(`model declined to propose: ${msg.refusal}`);
     const text = msg?.content ?? "";
-    const parsed = Proposal.safeParse(JSON.parse(text || "null"));
-    if (!parsed.success) throw new Error(`unparseable proposal from ${this.name}: ${text}`);
+    const parsed = shape.safeParse(JSON.parse(text || "null"));
+    if (!parsed.success) throw new Error(`unparseable answer from ${this.name}: ${text}`);
     this.messages.push({ role: "assistant", content: text });
     return parsed.data;
   }
