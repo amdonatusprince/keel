@@ -16,12 +16,12 @@ export function Overview({ s }: { s: VaultState | null }) {
             id="overview-title"
             className="text-[2.5rem] leading-[1.05] font-semibold tracking-[-0.035em] text-ink md:text-[3.25rem] lg:text-[3.75rem]"
           >
-            An AI runs your treasury. A <span className="seal">proof</span> keeps it honest.
+            Put idle funds to work. A <span className="seal">proof</span> keeps the AI honest.
           </h1>
           <p className="mt-6 max-w-[34rem] text-lg leading-relaxed text-ink-2">
-            Melo’s agent proposes where idle funds should go. Before a token moves, the vault on Stellar checks a
-            zero-knowledge proof that the move keeps risk inside the limit your team set. If the AI is fooled, there
-            is no proof, and nothing moves.
+            Melo is an AI treasurer that puts a company’s idle funds to work, and can only move money when a proof
+            shows the move stays inside the risk limit the company set. If the AI is fooled, there is no proof, and
+            nothing moves.
           </p>
           <div className="mt-9 flex flex-wrap items-center gap-x-6 gap-y-3">
             <a
