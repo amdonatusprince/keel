@@ -198,6 +198,9 @@ cp agent/.env.example agent/.env
 (cd agent && pnpm install && pnpm start)   # open http://localhost:8787
 ```
 
+**Hosted** (Railway or any Docker host): the repo's `Dockerfile` runs the web
+app and API in one container; see "Deploy the web app" in [AGENTS.md](AGENTS.md).
+
 **Tests:**
 
 ```bash
@@ -226,6 +229,7 @@ contracts/hold-adapter  Placeholder allocation target
 prover/core             Risk engine (VaR, hash chain, journal), shared by guest and host
 prover/methods/guest    RISC Zero guest
 prover/guest-elf        The exact guest binary the vault's image ID refers to
+prover/engine           keel-engine: the risk checks alone, without RISC Zero (used in the container)
 prover/host             keel-prove CLI: check, risk, prove, image-id, selector, verifier-params
 verifier/               RISC Zero 3.2 parameters for the Groth16 verifier, build script output
 agent/                  Chain reader, invoice reader, forecast, treasurer, prover client, API server (TypeScript)

@@ -1,0 +1,10 @@
+**/node_modules
+**/target
+**/.env
+.git
+.stellar
+agent/data
+video
+web/dist
+*.proof.json
+**/.DS_Store

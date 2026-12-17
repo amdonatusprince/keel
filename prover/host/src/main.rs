@@ -159,31 +159,14 @@ fn main() -> Result<()> {
         Some("verifier-params") => {
             println!("{}", verifier_params()?);
         }
-        Some("check") => {
-            let input = read_input(args.get(1).context("usage: check <input.json>")?)?;
-            match evaluate(&input) {
-                Ok(j) => println!(
-                    "{{\"ok\":true,\"var_bps\":{},\"max_var_bps\":{}}}",
-                    var_of(&j),
-                    input.max_var_bps
-                ),
-                Err(e) => {
-                    println!("{{\"ok\":false,\"error\":\"{e:?}\"}}");
-                    std::process::exit(2);
-                }
-            }
-        }
-        Some("risk") => {
-            // Current portfolio VaR, ignoring the input's proposed move. Same
-            // code path as the proof; used by the dashboard's risk gauge.
-            let input = read_input(args.get(1).context("usage: risk <input.json>")?)?;
-            let total = input.idle + input.positions.iter().sum::<i128>();
-            match keel_core::var_bps(&input.snapshots, &input.target_assets, &input.positions, total) {
-                Ok(v) => println!("{{\"ok\":true,\"var_bps\":{v},\"max_var_bps\":{}}}", input.max_var_bps),
-                Err(e) => {
-                    println!("{{\"ok\":false,\"error\":\"{e:?}\"}}");
-                    std::process::exit(2);
-                }
+        Some(cmd @ ("check" | "risk")) => {
+            // The risk engine alone (no proof); same code as `keel-engine`.
+            let path = args.get(1).with_context(|| format!("usage: {cmd} <input.json>"))?;
+            let input = read_input(path)?;
+            let (out, ok) = if cmd == "check" { keel_engine::check(&input) } else { keel_engine::risk(&input) };
+            println!("{out}");
+            if !ok {
+                std::process::exit(2);
             }
         }
         Some("prove") => {

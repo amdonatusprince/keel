@@ -1,0 +1,16 @@
+[package]
+name = "keel-engine"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+# The risk engine's `check` and `risk` commands without RISC Zero, so the web
+# server can run them on any machine (e.g. a small container). Proving stays
+# in keel-host / keel-prove.
+[[bin]]
+name = "keel-engine"
+path = "src/main.rs"
+
+[dependencies]
+keel-core = { path = "../core" }
+serde_json = "1"

@@ -10,7 +10,7 @@
 // Default: local on x86_64 Linux, github elsewhere. The prover is not trusted:
 // the vault checks every proof against its own on-chain state.
 import { execFile, execFileSync } from "node:child_process";
-import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -20,6 +20,10 @@ import type { Proof } from "./execute.ts";
 
 const run = promisify(execFile);
 export const PROVER = fileURLToPath(new URL("prover/target/release/keel-prove", ROOT));
+// `check` and `risk` need only the risk engine: keel-prove if it is built,
+// else the small keel-engine (same code, no RISC Zero; used in containers).
+const ENGINE = process.env.MELO_ENGINE ??
+  (existsSync(PROVER) ? PROVER : fileURLToPath(new URL("prover/target/release/keel-engine", ROOT)));
 const GUEST_ELF = fileURLToPath(new URL("prover/guest-elf/keel_guest.bin", ROOT));
 
 export type Check = { ok: true; var_bps: number; max_var_bps?: number } | { ok: false; error: string };
@@ -29,7 +33,7 @@ function engine(cmd: "check" | "risk", input: unknown): Check {
   const path = join(dir, "input.json");
   writeFileSync(path, toJson(input));
   try {
-    return JSON.parse(execFileSync(PROVER, [cmd, path], { encoding: "utf8" }));
+    return JSON.parse(execFileSync(ENGINE, [cmd, path], { encoding: "utf8" }));
   } catch (e: any) {
     // Exit code 2 = the engine rejected; stdout still has the reason.
     if (e.status === 2 && e.stdout) return JSON.parse(e.stdout);

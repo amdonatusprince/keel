@@ -38,6 +38,7 @@ contract and the zkVM guest hash prices and positions identically.
 ```bash
 stellar contract build                                  # vault + adapter wasm
 (cd prover && cargo build --release -p keel-host)       # keel-prove + guest
+(cd prover && cargo build --release -p keel-engine)     # risk checks only (no RISC Zero)
 scripts/build-verifier.sh                               # Groth16 verifier wasm
 ```
 
@@ -64,6 +65,7 @@ Server settings (environment or `.env`; the older `KEEL_*` names still work):
 |---|---|---|
 | `PORT` | `8787` | HTTP port |
 | `MELO_OPERATOR` | `keel-agent` | Stellar CLI identity that pays for submitted moves and price snapshots. Needs only XLM for fees: the proof is the authorisation |
+| `MELO_OPERATOR_SECRET` | unset | The operator's secret key, for hosts without the Stellar CLI (containers). Used instead of the CLI keystore for the operator only |
 | `MELO_LOCAL_KEYS` | on | Offer this machine's Stellar CLI keys under "Connect wallet" (localhost only). `0` turns it off |
 | `MELO_PROVER` | `local` on x86_64 Linux, else `github` | Where Groth16 proofs are made |
 | `MELO_GITHUB_REPO` / `MELO_GITHUB_REF` | this repo / `main` | Where the `prove` workflow runs |
@@ -73,6 +75,39 @@ admin's Freighter wallet, or (when the app runs on your machine) with a
 Stellar CLI key such as `keel-admin` chosen under "Connect wallet". Local keys
 sign inside the server, only for requests from this machine, and only for this
 vault's calls from the key's own account. `MELO_LOCAL_KEYS=0` turns them off.
+
+## Deploy the web app (Railway or any Docker host)
+
+The `Dockerfile` builds one container: the web app, its API and `keel-engine`
+(the risk checks without RISC Zero). It never proves: proofs are made on
+GitHub's x86 runners, as on macOS. `railway.json` points Railway at it.
+
+1. Push the repo to GitHub, then in Railway: New Project → Deploy from GitHub
+   repo → pick it. Railway finds `railway.json` and builds the `Dockerfile`.
+2. Add a volume mounted at `/app/agent/data` (invoices, proof jobs, decisions).
+3. Set these variables on the service:
+
+   | Variable | Value |
+   |---|---|
+   | `MELO_OPERATOR_SECRET` | The operator's secret key (`stellar keys show keel-agent`). It pays fees and can only call the vault's agent functions; use a key holding nothing but testnet XLM |
+   | `GH_TOKEN` | A GitHub token that can run workflows on this repo (fine-grained: Actions read/write, Contents read) |
+   | `GEMINI_API_KEY` (and/or `ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, `OPENROUTER_API_KEY`) | Model keys |
+   | `MELO_GITHUB_REPO` | Only if you forked: `owner/repo` (default `amdonatusprince/keel`) |
+
+4. Settings → Networking → Generate Domain. `/api/health` is the health check.
+
+The image sets `MELO_PROVER=github` and `MELO_LOCAL_KEYS=0`. Admins sign with
+Freighter in the browser; the server never holds the admin key. Anyone who
+opens the link can ask the treasurer and pay approved bills, within the vault's
+rules, using the operator's XLM for fees and your model quota.
+
+To try the container locally:
+
+```bash
+docker build -t melo .
+docker run -p 8787:8787 --env-file .env -e MELO_OPERATOR_SECRET="$(stellar keys show keel-agent)" \
+  -e GH_TOKEN="$(gh auth token)" -v melo-data:/app/agent/data melo
+```
 
 ## Proving
 

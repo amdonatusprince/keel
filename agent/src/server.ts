@@ -572,6 +572,7 @@ async function route(req: IncomingMessage, res: ServerResponse) {
   const p = url.pathname;
   const m = req.method;
 
+  if (m === "GET" && p === "/api/health") return send(res, 200, { ok: true, prover: proverBackend });
   if (m === "GET" && p === "/api/state") return send(res, 200, await state());
   if (m === "GET" && p === "/api/decisions") return send(res, 200, decisions());
 

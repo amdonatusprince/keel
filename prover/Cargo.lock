@@ -1547,6 +1547,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "keel-engine"
+version = "0.1.0"
+dependencies = [
+ "keel-core",
+ "serde_json",
+]
+
+[[package]]
 name = "keel-host"
 version = "0.1.0"
 dependencies = [
@@ -1557,6 +1565,7 @@ dependencies = [
  "ark-serialize",
  "hex",
  "keel-core",
+ "keel-engine",
  "keel-methods",
  "risc0-zkvm",
  "serde",

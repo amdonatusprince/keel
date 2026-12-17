@@ -220,8 +220,15 @@ export async function fetchEvents(kind: string): Promise<VaultEvent[]> {
 
 export { passphrase };
 
-/** Secret key of a Stellar CLI identity. Never written to disk by Melo. */
+/**
+ * Secret key of a Stellar CLI identity. Never written to disk by Melo.
+ * On a host without the Stellar CLI (e.g. a container), the operator's key can
+ * come from MELO_OPERATOR_SECRET instead; it is used only for the operator.
+ */
 export function signer(identity: string): Keypair {
+  const operator = process.env.MELO_OPERATOR ?? process.env.KEEL_OPERATOR ?? "keel-agent";
+  const fromEnv = process.env.MELO_OPERATOR_SECRET?.trim();
+  if (fromEnv && identity === operator) return Keypair.fromSecret(fromEnv);
   const secret = execFileSync("stellar", ["keys", "show", identity], { encoding: "utf8" }).trim();
   return Keypair.fromSecret(secret);
 }
