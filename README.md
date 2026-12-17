@@ -1,5 +1,7 @@
 # Melo: an AI treasury that pays bills, forecasts cash and invests idle funds, inside rules the company owns
 
+**Try it live: [try-melo.up.railway.app](https://try-melo.up.railway.app)** (Stellar testnet; no wallet or install needed)
+
 Melo is a company treasury on Stellar that an AI agent runs without being able
 to misuse it. The agent reads invoices and pays them, forecasts cash, and puts
 what's spare to work. Every way money leaves the vault has a rule the company
