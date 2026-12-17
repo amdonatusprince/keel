@@ -1,0 +1,43 @@
+Every company wants AI to run its finance work. But nobody gives an AI the keys to the treasury. AI can be wrong. It can be talked into things. And one fake invoice is all it takes. So today, the AI drafts, and a person checks every payment by hand.
+
+Melo removes that trade-off. Melo is an AI treasury on Stellar that pays bills, forecasts cash, and invests idle funds, inside rules the company owns. The AI does the work. The vault decides.
+
+Here are the rules, and they live in a smart contract, not in the AI. The agent can pay only vendors the company has approved. Only up to each vendor's monthly budget. And never the same invoice twice. Money kept back for this month's bills can never be invested. And to invest anything at all, the agent needs a zero-knowledge proof, checked on-chain, that the move stays inside the company's risk limit.
+
+This is the treasury. One million test dollars in the vault. The forecast is a worst case, built from what is on-chain: every vendor paid its full budget each month, and no money coming in. Here is the runway, and here is the lowest point.
+
+These are the approved vendors, and what each one has left to spend this month. Add them up, and you get the bill reserve. Only the spare cash above it can ever be invested.
+
+Now, bills. Here is an invoice from our cloud provider. The AI reads it: who to pay, how much, where, and when it's due. It recommends paying. Then Melo checks it against the vault's live state. Approved vendor. Within budget. Not paid before. Cash available.
+
+We pay it from the vault. And that is a real Stellar transaction. The agent called pay on the vault contract, and the vendor received the money. You can see it right here on the explorer.
+
+Now the part that matters. This is classic invoice fraud. It uses our payroll vendor's name, and says their bank details have changed. The AI spots it, and holds the payment.
+
+But we don't want to rely on the AI. So let's say an attacker has taken over the agent. Now the AI does exactly what the invoice says, and asks the vault to pay. The AI says pay. The vault says no. Not an approved vendor. Nothing moved.
+
+And here is the fraudster's address on Stellar. It never received a thing. It doesn't even exist.
+
+What if someone sends the same invoice twice? The vault refuses. It has already paid that invoice.
+
+Now, investing. An attacker tells the agent to put a quarter of the treasury into X L M. The agent obeys. But before any proof can exist, a risk engine replays every price the vault has ever recorded, and measures how much the portfolio could lose in a bad period.
+
+Over the limit. Refused. And because that risk check runs inside a RISC Zero zero-knowledge program, a refused move can never get a valid proof. There is simply nothing to submit.
+
+Here is a normal run instead. An investment from spare cash, inside the limit. The proof is generated on a GitHub runner, which takes a few minutes, so we've skipped ahead. Now we submit it to Stellar.
+
+On the explorer, this is the execute call. The vault rebuilt the proof's output from its own state: its price history, its positions, the move, and the risk limit. Then it asked the on-chain Groth sixteen verifier, which runs on Stellar's new B N two fifty-four host functions. The proof verified, and the funds moved. Verifying a zero-knowledge proof on-chain cost a fraction of one X L M.
+
+If the bills need cash, the agent can bring funds back from an investment. That only lowers risk, so it needs no proof.
+
+And the humans stay in charge. Only the company's admin wallet can approve vendors, set budgets, change the risk limit, or pause the vault. The AI has no way to do any of it.
+
+Everything you have just seen is on the public record. Read the vault's history from the bottom up. Created with an admin, an agent, and the fingerprint of the proof program. The risk policy. Twenty rounds of real Reflector oracle prices. Three approved vendors. A bill paid. A proven investment. A recall.
+
+And the code running on-chain is byte for byte the code in our repository. Same hash.
+
+Every company pays bills, and every treasury has idle cash. Melo lets an AI handle both, without ever being trusted with the money. The rules live in the contract. Risk is proven with zero-knowledge. And Stellar makes it cheap enough to run every single day.
+
+It's live on testnet today. A real vault, a real verifier, real oracle prices, thirty tests, and an honest README. The investment targets are placeholders for now. Next come real yield through Blend, and income in the forecast.
+
+Melo. The AI does the work. The vault decides.

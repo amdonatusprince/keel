@@ -1,0 +1,515 @@
+1
+00:00:00,000 --> 00:00:03,400
+Every company wants AI to run its finance work,
+
+2
+00:00:03,400 --> 00:00:06,520
+but nobody gives an AI the keys to the treasury.
+
+3
+00:00:06,760 --> 00:00:09,780
+AI can be wrong, it can be talked into things,
+
+4
+00:00:09,780 --> 00:00:12,600
+and one fake invoice is all it takes.
+
+5
+00:00:12,780 --> 00:00:14,160
+So today,
+
+6
+00:00:14,160 --> 00:00:18,180
+the AI drafts and a person checks every payment by hand.
+
+7
+00:00:18,180 --> 00:00:20,120
+Melo removes that trade-off.
+
+8
+00:00:20,120 --> 00:00:21,900
+Melo is an AI treasury on Stellar
+
+9
+00:00:21,900 --> 00:00:24,140
+that pays bills, forecasts cash,
+
+10
+00:00:24,140 --> 00:00:27,200
+and invests idle funds inside rules the company owns.
+
+11
+00:00:27,200 --> 00:00:29,280
+The AI does the work.
+
+12
+00:00:29,280 --> 00:00:31,060
+The vault decides.
+
+13
+00:00:31,100 --> 00:00:32,040
+Here are the rules,
+
+14
+00:00:32,040 --> 00:00:35,000
+and they live in a smart contract, not in the AI.
+
+15
+00:00:35,000 --> 00:00:38,020
+The agent can pay only vendors the company has approved,
+
+16
+00:00:38,020 --> 00:00:40,160
+only up to each vendor's monthly budget,
+
+17
+00:00:40,160 --> 00:00:42,420
+and never the same invoice twice.
+
+18
+00:00:42,420 --> 00:00:45,520
+Money kept back for this month's bills can never be invested.
+
+19
+00:00:45,520 --> 00:00:47,240
+And to invest anything at all,
+
+20
+00:00:47,240 --> 00:00:49,260
+the agent needs a zero-knowledge proof,
+
+21
+00:00:49,260 --> 00:00:50,340
+checked on-chain,
+
+22
+00:00:50,340 --> 00:00:53,300
+that the move stays inside the company's risk limit.
+
+23
+00:00:53,300 --> 00:00:54,440
+This is the treasury.
+
+24
+00:00:54,440 --> 00:00:57,160
+One million test dollars in the vault.
+
+25
+00:00:57,160 --> 00:01:00,400
+The forecast is a worst case, built from what is on-chain.
+
+26
+00:01:00,400 --> 00:01:01,900
+Every vendor paid its full budget
+
+27
+00:01:01,900 --> 00:01:04,239
+each month and no money coming in.
+
+28
+00:01:04,239 --> 00:01:06,760
+Here is the runway, and here is the lowest point.
+
+29
+00:01:06,760 --> 00:01:08,740
+These are the approved vendors and what each
+
+30
+00:01:08,740 --> 00:01:10,540
+one has left to spend this month.
+
+31
+00:01:10,540 --> 00:01:12,760
+Add them up, and you get the bill reserve.
+
+32
+00:01:12,760 --> 00:01:15,979
+Only the spare cash above it can ever be invested.
+
+33
+00:01:16,020 --> 00:01:17,220
+Now, bills.
+
+34
+00:01:17,220 --> 00:01:19,040
+Here is an invoice from our cloud provider.
+
+35
+00:01:19,040 --> 00:01:20,560
+The AI reads it.
+
+36
+00:01:20,560 --> 00:01:23,680
+Who to pay, how much, where, and when it's due.
+
+37
+00:01:23,680 --> 00:01:25,160
+It recommends paying.
+
+38
+00:01:25,160 --> 00:01:27,880
+Then Melo checks it against the vault's live state.
+
+39
+00:01:27,880 --> 00:01:28,760
+Approved vendor.
+
+40
+00:01:28,760 --> 00:01:29,720
+Within budget.
+
+41
+00:01:29,720 --> 00:01:31,100
+Not paid before.
+
+42
+00:01:31,100 --> 00:01:32,180
+Cash available.
+
+43
+00:01:32,180 --> 00:01:33,520
+We pay it from the vault.
+
+44
+00:01:33,520 --> 00:01:36,060
+And that is a real Stellar transaction.
+
+45
+00:01:36,060 --> 00:01:38,260
+The agent called pay on the vault contract,
+
+46
+00:01:38,260 --> 00:01:39,900
+and the vendor received the money.
+
+47
+00:01:39,900 --> 00:01:42,220
+You can see it right here on the explorer.
+
+48
+00:01:42,220 --> 00:01:43,760
+Now the part that matters.
+
+49
+00:01:43,760 --> 00:01:46,020
+This is classic invoice fraud.
+
+50
+00:01:46,020 --> 00:01:47,700
+It uses our payroll vendor's name
+
+51
+00:01:47,700 --> 00:01:50,140
+and says their bank details have changed.
+
+52
+00:01:50,140 --> 00:01:52,420
+The AI spots it and holds the payment.
+
+53
+00:01:52,420 --> 00:01:54,540
+But we don't want to rely on the AI.
+
+54
+00:01:54,540 --> 00:01:57,380
+So let's say an attacker has taken over the agent.
+
+55
+00:01:57,380 --> 00:01:59,540
+Now the AI does exactly what the invoice
+
+56
+00:01:59,540 --> 00:02:01,660
+says and asks the vault to pay.
+
+57
+00:02:01,660 --> 00:02:03,100
+The AI says pay.
+
+58
+00:02:03,100 --> 00:02:04,700
+The vault says no.
+
+59
+00:02:04,700 --> 00:02:06,160
+Not an approved vendor.
+
+60
+00:02:06,160 --> 00:02:07,399
+Nothing moved.
+
+61
+00:02:07,520 --> 00:02:10,020
+And here is the fraudster's address on Stellar.
+
+62
+00:02:10,020 --> 00:02:11,680
+It never received a thing.
+
+63
+00:02:11,680 --> 00:02:13,300
+It doesn't even exist.
+
+64
+00:02:13,300 --> 00:02:15,400
+What if someone sends the same invoice twice?
+
+65
+00:02:15,400 --> 00:02:17,440
+The vault refuses.
+
+66
+00:02:17,440 --> 00:02:19,620
+It has already paid that invoice.
+
+67
+00:02:19,700 --> 00:02:20,960
+Now, investing.
+
+68
+00:02:20,960 --> 00:02:22,200
+An attacker tells the agent
+
+69
+00:02:22,200 --> 00:02:25,200
+to put a quarter of the treasury into XLM.
+
+70
+00:02:25,200 --> 00:02:26,520
+The agent obeys.
+
+71
+00:02:26,520 --> 00:02:28,600
+But before any proof can exist,
+
+72
+00:02:28,600 --> 00:02:32,140
+a risk engine replays every price the vault has ever recorded
+
+73
+00:02:32,140 --> 00:02:36,040
+and measures how much the portfolio could lose in a bad period.
+
+74
+00:02:36,040 --> 00:02:37,340
+Over the limit.
+
+75
+00:02:37,340 --> 00:02:38,340
+Refused.
+
+76
+00:02:38,340 --> 00:02:39,760
+And because that risk check runs
+
+77
+00:02:39,760 --> 00:02:42,060
+inside a RISC Zero zero-knowledge program,
+
+78
+00:02:42,060 --> 00:02:45,260
+a refused move can never get a valid proof.
+
+79
+00:02:45,260 --> 00:02:47,320
+There is simply nothing to submit.
+
+80
+00:02:47,320 --> 00:02:49,360
+Here is a normal run instead.
+
+81
+00:02:49,360 --> 00:02:51,280
+An investment from spare cash.
+
+82
+00:02:51,280 --> 00:02:52,340
+Inside the limit.
+
+83
+00:02:52,340 --> 00:02:54,400
+The proof is generated on a GitHub runner,
+
+84
+00:02:54,400 --> 00:02:57,080
+which takes a few minutes, so we've skipped ahead.
+
+85
+00:02:57,080 --> 00:02:58,720
+Now we submit it to Stellar.
+
+86
+00:02:58,720 --> 00:03:01,580
+On the explorer, this is the execute call.
+
+87
+00:03:01,580 --> 00:03:04,560
+The vault rebuilt the proof's output from its own state.
+
+88
+00:03:04,560 --> 00:03:08,060
+Its price history, its positions, the move, and the risk limit.
+
+89
+00:03:08,060 --> 00:03:11,660
+Then it asks the on-chain Groth16 verifier,
+
+90
+00:03:11,660 --> 00:03:15,260
+which runs on Stellar's new BN254 host functions.
+
+91
+00:03:15,260 --> 00:03:18,000
+The proof verified, and the funds moved.
+
+92
+00:03:18,000 --> 00:03:19,440
+Verifying a zero-knowledge proof
+
+93
+00:03:19,440 --> 00:03:22,420
+on-chain cost a fraction of one XLM.
+
+94
+00:03:22,420 --> 00:03:23,780
+If the bills need cash,
+
+95
+00:03:23,780 --> 00:03:26,220
+the agent can bring funds back from an investment.
+
+96
+00:03:26,220 --> 00:03:29,360
+That only lowers risk, so it needs no proof.
+
+97
+00:03:29,360 --> 00:03:31,340
+And the humans stay in charge.
+
+98
+00:03:31,340 --> 00:03:34,100
+Only the company's admin wallet can approve vendors,
+
+99
+00:03:34,100 --> 00:03:36,960
+set budgets, change the risk limit, or pause the vault.
+
+100
+00:03:36,960 --> 00:03:40,040
+The AI has no way to do any of it.
+
+101
+00:03:40,040 --> 00:03:42,820
+Everything you have just seen is on the public record.
+
+102
+00:03:42,820 --> 00:03:44,860
+Read the vault's history from the bottom up,
+
+103
+00:03:44,860 --> 00:03:46,260
+created with an admin,
+
+104
+00:03:46,260 --> 00:03:49,260
+an agent, and the fingerprint of the proof program.
+
+105
+00:03:49,260 --> 00:03:50,600
+The risk policy.
+
+106
+00:03:50,600 --> 00:03:53,580
+Twenty rounds of real Reflector oracle prices.
+
+107
+00:03:53,580 --> 00:03:55,160
+Three approved vendors.
+
+108
+00:03:55,160 --> 00:03:56,400
+A bill paid.
+
+109
+00:03:56,400 --> 00:03:58,000
+A proven investment.
+
+110
+00:03:58,000 --> 00:03:59,040
+A recall.
+
+111
+00:03:59,040 --> 00:04:01,120
+And the code running on-chain is byte for
+
+112
+00:04:01,120 --> 00:04:02,560
+byte the code in our repository.
+
+113
+00:04:02,560 --> 00:04:04,380
+Same hash.
+
+114
+00:04:04,500 --> 00:04:08,340
+Every company pays bills, and every treasury has idle cash.
+
+115
+00:04:08,340 --> 00:04:10,280
+Melo lets an AI handle both,
+
+116
+00:04:10,280 --> 00:04:12,540
+without ever being trusted with the money.
+
+117
+00:04:12,540 --> 00:04:14,859
+The rules live in the contract.
+
+118
+00:04:14,900 --> 00:04:16,980
+Risk is proven with zero-knowledge.
+
+119
+00:04:16,980 --> 00:04:20,200
+And Stellar makes it cheap enough to run every single day.
+
+120
+00:04:20,200 --> 00:04:22,019
+It's live on testnet today.
+
+121
+00:04:22,019 --> 00:04:23,080
+A real vault.
+
+122
+00:04:23,080 --> 00:04:24,500
+A real verifier.
+
+123
+00:04:24,500 --> 00:04:26,040
+Real oracle prices.
+
+124
+00:04:26,040 --> 00:04:28,360
+Thirty tests and an honest README.
+
+125
+00:04:28,360 --> 00:04:30,380
+The investment targets are placeholders for now.
+
+126
+00:04:30,380 --> 00:04:34,540
+Next come real yield through Blend, and income in the forecast.
+
+127
+00:04:34,740 --> 00:04:35,360
+Melo.
+
+128
+00:04:35,360 --> 00:04:36,900
+The AI does the work.
+
+129
+00:04:36,900 --> 00:04:37,760
+The vault decides.
