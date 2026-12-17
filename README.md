@@ -232,7 +232,7 @@ agent/                  Chain reader, invoice reader, forecast, treasurer, prove
 web/                    Web app (React, Vite, Tailwind); brand in brand.md
 .github/workflows       prove.yml: Groth16 proving on an x86 runner
 scripts/                build-verifier.sh, deploy-testnet.sh
-docs/                   Proofs of executed moves, agent transcripts
+docs/                   Proofs of executed moves, agent transcripts, demo script
 ```
 
 ## Not audited
