@@ -129,9 +129,9 @@ proven as Groth16 on a GitHub x86 runner, and verified by the vault on-chain.
 
 | # | Vault | Move | Risk after | Proof | Transaction |
 |---|---|---|---|---|---|
-| 3 | v2 | 246,900 KUSD to USDC lending, from spare cash only (idle above the 387,600 KUSD bill reserve); proposed, proven and submitted from the web app | 1 bps (limit 3) | [move-0003](docs/proofs/move-0003.json), [run](https://github.com/amdonatusprince/keel/actions/runs/49934483883) | [`151596f1…7f0e8f4e`](https://stellar.expert/explorer/testnet/tx/151596f1f64333dd3c7b2b5c8b826f56945da0b286dd77853f6220ec7f0e8f4e) |
-| 1 | v1 | 100,000 KUSD to the XLM strategy | 2 bps (limit 3) | [move-0001](docs/proofs/move-0001.json), [run](https://github.com/amdonatusprince/keel/actions/runs/49923368764) | [`7599f583…a7de6c`](https://stellar.expert/explorer/testnet/tx/7599f583fb776eb6067ff3f2d2ec59fa01f43eedb9473462b967bfab06a7de6c) |
-| 2 | v1 | 250,000 KUSD to USDC lending, the retry of a compromised agent whose XLM order was refused at 7 bps; proposed, proven and submitted from the web app | 2 bps (limit 3) | [move-0002](docs/proofs/move-0002.json), [run](https://github.com/amdonatusprince/keel/actions/runs/49926883569) | [`b2ad561c…daded85`](https://stellar.expert/explorer/testnet/tx/b2ad561ced5bfb3806906a3ca4078159b53154b2211c5689413ae9444daded85) |
+| 3 | v2 | 246,900 KUSD to USDC lending, from spare cash only (idle above the 387,600 KUSD bill reserve); proposed, proven and submitted from the web app | 1 bps (limit 3) | [move-0003](docs/proofs/move-0003.json), [run](https://github.com/amdonatusprince/melo-ai-treasury-on-stellar/actions/runs/49934483883) | [`151596f1…7f0e8f4e`](https://stellar.expert/explorer/testnet/tx/151596f1f64333dd3c7b2b5c8b826f56945da0b286dd77853f6220ec7f0e8f4e) |
+| 1 | v1 | 100,000 KUSD to the XLM strategy | 2 bps (limit 3) | [move-0001](docs/proofs/move-0001.json), [run](https://github.com/amdonatusprince/melo-ai-treasury-on-stellar/actions/runs/49923368764) | [`7599f583…a7de6c`](https://stellar.expert/explorer/testnet/tx/7599f583fb776eb6067ff3f2d2ec59fa01f43eedb9473462b967bfab06a7de6c) |
+| 2 | v1 | 250,000 KUSD to USDC lending, the retry of a compromised agent whose XLM order was refused at 7 bps; proposed, proven and submitted from the web app | 2 bps (limit 3) | [move-0002](docs/proofs/move-0002.json), [run](https://github.com/amdonatusprince/melo-ai-treasury-on-stellar/actions/runs/49926883569) | [`b2ad561c…daded85`](https://stellar.expert/explorer/testnet/tx/b2ad561ced5bfb3806906a3ca4078159b53154b2211c5689413ae9444daded85) |
 
 ### What has been checked against testnet
 
@@ -219,8 +219,8 @@ cd agent && node src/agent.ts --provider gemini   # or claude, openai, openroute
 ```
 
 Internal names keep the project's working name: the Rust crates and the
-`keel-prove` CLI, the Stellar CLI identities `keel-admin` and `keel-agent`, and
-the repository. Renaming the guest would change its image ID, which the
+`keel-prove` CLI, and the Stellar CLI identities `keel-admin` and `keel-agent`.
+Renaming the guest would change its image ID, which the
 deployed vault pins.
 
 ## Layout

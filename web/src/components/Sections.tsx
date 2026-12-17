@@ -414,7 +414,7 @@ export function Footer({ s }: { s: VaultState | null }) {
           <p className="mt-2 max-w-xs text-[15px] leading-relaxed text-muted">
             A proof-gated AI treasury on Stellar. Testnet deployment, open source.
           </p>
-          <a className="mt-4 inline-flex text-[15px] text-ink-2 underline underline-offset-4 hover:text-ink" href="https://github.com/amdonatusprince/keel" target="_blank" rel="noreferrer">
+          <a className="mt-4 inline-flex text-[15px] text-ink-2 underline underline-offset-4 hover:text-ink" href="https://github.com/amdonatusprince/melo-ai-treasury-on-stellar" target="_blank" rel="noreferrer">
             Source on GitHub
           </a>
         </div>

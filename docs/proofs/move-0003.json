@@ -10,6 +10,6 @@
   "kind": "groth16",
   "prove_seconds": 552.454178353,
   "tx": "151596f1f64333dd3c7b2b5c8b826f56945da0b286dd77853f6220ec7f0e8f4e",
-  "github_run": "https://github.com/amdonatusprince/keel/actions/runs/49934483883",
+  "github_run": "https://github.com/amdonatusprince/melo-ai-treasury-on-stellar/actions/runs/49934483883",
   "vault": "v2"
 }

@@ -41,7 +41,7 @@ cd ~/Desktop/projects/keel
   2. Vault on the explorer: https://stellar.expert/explorer/testnet/contract/CBQFGFCMQYZBSHRSPMGVWZBWGV3LCHFXYSZ5DE7CEQOFWICOXWVQO3HE
   3. Atlas Cloud Hosting (vendor): https://stellar.expert/explorer/testnet/account/GDBT4SZLI2SGDLDTZSKALKQJY5RC7QLH5VNIONPVPGEJLCK2PNFVHZBU
   4. The fraudster's address: https://stellar.expert/explorer/testnet/account/GALAJN23K36STE7J6J7OIJRUPZJ3FSMMW64TY2QAG5NTQF7F6GOJFFZT
-  5. The GitHub repo: https://github.com/amdonatusprince/keel
+  5. The GitHub repo: https://github.com/amdonatusprince/melo-ai-treasury-on-stellar
 - Sample invoice numbers include today's date, so the cloud bill is a new
   invoice on recording day. If you paid it already that day, change the number
   in the text box (for example `ACH-261220` to `ACH-261220B`).
@@ -243,11 +243,11 @@ today. Next are real yield through Blend, and income in the forecast."
 
 ## Links for the submission page
 
-- Repo: https://github.com/amdonatusprince/keel
+- Repo: https://github.com/amdonatusprince/melo-ai-treasury-on-stellar
 - Vault: `CBQFGFCMQYZBSHRSPMGVWZBWGV3LCHFXYSZ5DE7CEQOFWICOXWVQO3HE`
 - Bill paid: https://stellar.expert/explorer/testnet/tx/fae0820b74a01d5597499922a645e537068b4afa8f87d5ca6ca5a99fcc982a7d
 - Proven investment: https://stellar.expert/explorer/testnet/tx/151596f1f64333dd3c7b2b5c8b826f56945da0b286dd77853f6220ec7f0e8f4e
-- Its proof: [docs/proofs/move-0003.json](proofs/move-0003.json), GitHub run https://github.com/amdonatusprince/keel/actions/runs/49934483883
+- Its proof: [docs/proofs/move-0003.json](proofs/move-0003.json), GitHub run https://github.com/amdonatusprince/melo-ai-treasury-on-stellar/actions/runs/49934483883
 - Recall: https://stellar.expert/explorer/testnet/tx/625657c7638e6f7c0933638b3e1a1507691851b2736d92000ddab11740b0cf7e
 
 Short description (for the submission form):

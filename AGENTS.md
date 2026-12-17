@@ -92,7 +92,7 @@ GitHub's x86 runners, as on macOS. `railway.json` points Railway at it.
    | `MELO_OPERATOR_SECRET` | The operator's secret key (`stellar keys show keel-agent`). It pays fees and can only call the vault's agent functions; use a key holding nothing but testnet XLM |
    | `GH_TOKEN` | A GitHub token that can run workflows on this repo (fine-grained: Actions read/write, Contents read) |
    | `GEMINI_API_KEY` (and/or `ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, `OPENROUTER_API_KEY`) | Model keys |
-   | `MELO_GITHUB_REPO` | Only if you forked: `owner/repo` (default `amdonatusprince/keel`) |
+   | `MELO_GITHUB_REPO` | Only if you forked: `owner/repo` (default `amdonatusprince/melo-ai-treasury-on-stellar`) |
 
 4. Settings → Networking → Generate Domain. `/api/health` is the health check.
 

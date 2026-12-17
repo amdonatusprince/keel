@@ -43,7 +43,7 @@ ENV NODE_ENV=production \
     PORT=8787 \
     MELO_PROVER=github \
     MELO_LOCAL_KEYS=0 \
-    MELO_GITHUB_REPO=amdonatusprince/keel \
+    MELO_GITHUB_REPO=amdonatusprince/melo-ai-treasury-on-stellar \
     MELO_GITHUB_REF=main
 EXPOSE 8787
 CMD ["node", "agent/src/server.ts"]
