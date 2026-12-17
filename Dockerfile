@@ -3,6 +3,8 @@
 #   docker build -t melo . && docker run -p 8787:8787 --env-file agent/.env \
 #     -e MELO_OPERATOR_SECRET=S... -e GH_TOKEN=... -v melo-data:/app/agent/data melo
 #
+# Mount a volume at /app/agent/data (on Railway: a Railway volume) to keep data.
+#
 # The container never proves: Groth16 proofs are made on GitHub's x86 runners
 # (MELO_PROVER=github, needs GH_TOKEN). The risk checks run here in keel-engine.
 
@@ -43,6 +45,5 @@ ENV NODE_ENV=production \
     MELO_LOCAL_KEYS=0 \
     MELO_GITHUB_REPO=amdonatusprince/keel \
     MELO_GITHUB_REF=main
-VOLUME /app/agent/data
 EXPOSE 8787
 CMD ["node", "agent/src/server.ts"]
